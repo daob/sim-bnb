@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimBnB LLM Bench</title>
+<style>
+  :root {
+    --bg: #faf7f2; --fg: #2b2622; --muted: #6f655c; --card: #ffffff; --line: #e4dcd2;
+    --accent: #b5562f; --ok: #2f7d4f; --bad: #b3261e; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1916; --fg: #eee7df; --muted: #a89d92; --card: #26221e; --line: #3a342e;
+      --accent: #e08a5f; --ok: #6cc28f; --bad: #f08a80;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1916; --fg: #eee7df; --muted: #a89d92; --card: #26221e; --line: #3a342e;
+    --accent: #e08a5f; --ok: #6cc28f; --bad: #f08a80;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+  select, input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  button { background: var(--accent); color: #fff; border: 0; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .kv div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .kv b { display: block; font-size: 1.15rem; }
+  .kv span { font-size: .8rem; color: var(--muted); }
+  pre { font-family: var(--mono); font-size: .8rem; white-space: pre-wrap; word-break: break-word; margin: 0; max-height: 260px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .wrap { overflow-x: auto; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .review { font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SimBnB in-browser LLM bench</h1>
+  <p class="lead">Loads a small open model with WebLLM on WebGPU, then writes guest reviews from engine-decided facts using JSON-schema-constrained output. Measures download size, load time, prefill and decode speed, and how often the output passes validation.</p>
+
+  <section>
+    <h2>1. Device</h2>
+    <div class="kv" id="device"><div><b>checking…</b><span>WebGPU</span></div></div>
+  </section>
+
+  <section>
+    <h2>2. Run</h2>
+    <div class="row">
+      <label>Model
+        <select id="model">
+          <option value="SmolLM2-360M-Instruct">SmolLM2 360M</option>
+          <option value="Qwen2.5-0.5B-Instruct">Qwen2.5 0.5B</option>
+          <option value="Qwen3-0.6B" selected>Qwen3 0.6B</option>
+          <option value="Qwen3.5-0.8B">Qwen3.5 0.8B</option>
+          <option value="gemma3-1b-it">Gemma 3 1B</option>
+          <option value="Llama-3.2-1B-Instruct">Llama 3.2 1B</option>
+          <option value="Qwen3-1.7B">Qwen3 1.7B</option>
+        </select>
+      </label>
+      <label>Reviews
+        <input id="n" type="number" min="1" max="20" value="6" style="width:80px">
+      </label>
+      <button id="run">Load model and run</button>
+      <button id="copy" class="ghost" disabled>Copy results JSON</button>
+    </div>
+    <p id="status" style="margin:10px 0 0;color:var(--muted)">Idle.</p>
+  </section>
+
+  <section>
+    <h2>3. Results</h2>
+    <div class="kv" id="summary"></div>
+    <div class="wrap" style="margin-top:12px">
+      <table id="runs"><thead><tr><th>#</th><th>Guest card (engine facts)</th><th>Mode</th><th>TTFT s</th><th>Prefill tok/s</th><th>Decode tok/s</th><th>Out tok</th><th>Valid</th><th>Text shown</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script type="module">
+const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $("log").textContent += `[${(performance.now()/1000).toFixed(1)}s] ${m}\n`; $("log").scrollTop = 1e9; };
+const status = (m) => { $("status").textContent = m; };
+const kv = (el, items) => { el.innerHTML = items.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(""); };
+const fmt = (x, d = 1) => (x == null || Number.isNaN(x)) ? "–" : Number(x).toFixed(d);
+const median = (a) => { const s = a.filter((x) => x != null).sort((p, q) => p - q); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
+
+const results = { startedAt: new Date().toISOString(), userAgent: navigator.userAgent, device: {}, model: {}, runs: [] };
+
+// ---------- 1. Device ----------
+let hasF16 = false;
+async function probeDevice() {
+  if (!("gpu" in navigator)) {
+    kv($("device"), [["WebGPU", "not available"]]);
+    results.device.webgpu = false;
+    status("This browser has no WebGPU. The game would fall back to template text here.");
+    $("run").disabled = true;
+    return;
+  }
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) { kv($("device"), [["WebGPU", "no adapter"]]); results.device.webgpu = false; $("run").disabled = true; return; }
+  const info = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : {});
+  hasF16 = adapter.features.has("shader-f16");
+  const maxBuf = adapter.limits.maxStorageBufferBindingSize;
+  results.device = { webgpu: true, vendor: info.vendor, architecture: info.architecture, description: info.description, shaderF16: hasF16, maxStorageBufferBindingSizeMB: Math.round(maxBuf / 2**20), deviceMemoryGB: navigator.deviceMemory ?? null, cores: navigator.hardwareConcurrency };
+  kv($("device"), [
+    ["WebGPU", "yes"],
+    ["GPU", [info.vendor, info.architecture].filter(Boolean).join(" ") || "unknown"],
+    ["shader-f16", hasF16 ? "yes (q4f16)" : "no (q4f32)"],
+    ["Max storage buffer", `${Math.round(maxBuf / 2**20)} MB`],
+    ["CPU threads", navigator.hardwareConcurrency],
+  ]);
+}
+
+// ---------- Guest cards: the engine decides every number ----------
+// In the game these come from the deterministic Rust sim. The model never picks stars.
+const CARDS = [
+  { name: "Ingrid", from: "Oslo", trip: "city break with her sister", nights: 2, stars: 5, highlight: "homemade breakfast with fresh stroopwafels", complaint: null, tone: "warm" },
+  { name: "Marco", from: "Milan", trip: "business trip to Amsterdam Zuidoost", nights: 3, stars: 3, highlight: "quick metro to the city", complaint: "thin walls, heard the neighbours' dog", tone: "polite but disappointed" },
+  { name: "The Okafors", from: "Manchester", trip: "family holiday with two kids", nights: 4, stars: 4, highlight: "hosts lent them bikes for the Diemerpark", complaint: "only one bathroom for the whole house", tone: "cheerful" },
+  { name: "Yuki", from: "Osaka", trip: "solo trip for a concert at the Ziggo Dome", nights: 1, stars: 5, highlight: "spotless room and quiet street", complaint: null, tone: "brief and precise" },
+  { name: "Greg", from: "Ohio", trip: "first visit to Europe", nights: 2, stars: 2, highlight: "friendly host", complaint: "shower was lukewarm because the boiler broke", tone: "grumpy" },
+  { name: "Lena", from: "Berlin", trip: "weekend away with her partner", nights: 2, stars: 4, highlight: "the cat that visits the garden", complaint: "tourist tax added at check-out surprised them", tone: "dry humour" },
+  { name: "Pieter", from: "Groningen", trip: "visiting family in Diemen", nights: 5, stars: 5, highlight: "felt like staying with friends", complaint: null, tone: "plain and sincere" },
+  { name: "Aisha", from: "Toronto", trip: "museum-hopping in Amsterdam", nights: 3, stars: 3, highlight: "great tips for quiet museums", complaint: "check-in was 40 minutes late", tone: "matter-of-fact" },
+];
+
+const SYSTEM = "You write short guest reviews for a cosy bed & breakfast in Diemen, near Amsterdam, in a simulation game. Write in English, in the guest's voice. Use only the facts given. Do not invent prices, names of staff, or other problems. Never mention stars, ratings or that you are an AI.";
+
+function promptFor(c) {
+  return [
+    `Guest: ${c.name} from ${c.from}`,
+    `Trip: ${c.trip}, ${c.nights} night${c.nights > 1 ? "s" : ""}`,
+    `Overall feeling: ${["", "very unhappy", "unhappy", "mixed", "happy", "delighted"][c.stars]}`,
+    `Liked: ${c.highlight}`,
+    `Problem: ${c.complaint ?? "none"}`,
+    `Tone: ${c.tone}`,
+    `Write a review title (max 8 words) and a body of 25 to 60 words.`,
+  ].join("\n");
+}
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string", maxLength: 70 },
+    body: { type: "string", maxLength: 420 },
+  },
+  required: ["title", "body"],
+  additionalProperties: false,
+};
+
+// ---------- Guardrails: validate, else fall back to a template ----------
+const BANNED = /\b(ai|language model|as an assistant|stars?|rating|\/5|out of 5)\b|https?:\/\//i;
+function validate(text, c) {
+  let obj;
+  try { obj = JSON.parse(text); } catch { return { ok: false, why: "not JSON" }; }
+  if (typeof obj.title !== "string" || typeof obj.body !== "string") return { ok: false, why: "missing fields" };
+  const words = obj.body.trim().split(/\s+/).length;
+  if (words < 12 || words > 90) return { ok: false, why: `body ${words} words` };
+  if (BANNED.test(obj.title + " " + obj.body)) return { ok: false, why: "banned phrase" };
+  if (c.complaint == null && /\b(but|unfortunately|however)\b.*\b(broken|dirty|noisy|late)\b/i.test(obj.body)) return { ok: false, why: "invented problem" };
+  return { ok: true, obj };
+}
+function template(c) {
+  const mood = { 5: "Wonderful stay", 4: "Lovely stay", 3: "Decent stay", 2: "Not great", 1: "Disappointing" }[c.stars];
+  const body = `We came for a ${c.trip}. The ${c.highlight} stood out.` + (c.complaint ? ` One downside: ${c.complaint}.` : " We would happily come back.");
+  return { title: mood, body };
+}
+
+// ---------- Size of the download, read from the model's own manifest ----------
+async function modelBytes(rec) {
+  const out = { weightsMB: null, libMB: null };
+  try {
+    const r = await fetch(`${rec.model.replace(/\/$/, "")}/resolve/main/ndarray-cache.json`);
+    const j = await r.json();
+    out.weightsMB = j.records.reduce((s, x) => s + (x.nbytes || 0), 0) / 2**20;
+    out.shards = j.records.length;
+  } catch (e) { log(`could not read weight manifest: ${e}`); }
+  try {
+    const r = await fetch(rec.model_lib, { method: "HEAD" });
+    const len = r.headers.get("content-length");
+    if (len) out.libMB = Number(len) / 2**20;
+  } catch (e) { log(`could not size model lib: ${e}`); }
+  return out;
+}
+
+// ---------- Main ----------
+let webllm;
+async function run() {
+  $("run").disabled = true;
+  $("runs").querySelector("tbody").innerHTML = "";
+  results.runs = []; results.model = {};
+  try {
+    status("Loading WebLLM library…");
+    webllm ??= await import(WEBLLM_URL);
+    const quant = hasF16 ? "q4f16_1" : "q4f32_1";
+    const id = `${$("model").value}-${quant}-MLC`;
+    // Cache Storage is unavailable on file:// pages, so fall back to IndexedDB there.
+    const appConfig = { ...webllm.prebuiltAppConfig, cacheBackend: (location.protocol === "file:" || !("caches" in self)) ? "indexeddb" : "cache" };
+    results.model.cacheBackend = appConfig.cacheBackend;
+    const rec = appConfig.model_list.find((m) => m.model_id === id);
+    if (!rec) throw new Error(`model ${id} not in WebLLM's list`);
+    const cached = await webllm.hasModelInCache(id, appConfig).catch(() => false);
+    const sizes = await modelBytes(rec);
+    results.model = { ...results.model, id, cachedBefore: cached, vramRequiredMB: rec.vram_required_MB, ...sizes };
+    log(`model ${id}, cached=${cached}, weights≈${fmt(sizes.weightsMB, 0)} MB, lib≈${fmt(sizes.libMB, 1)} MB`);
+
+    status(`Loading ${id} (${cached ? "from cache" : "downloading"})…`);
+    const t0 = performance.now();
+    const engine = await webllm.CreateMLCEngine(id, {
+      appConfig,
+      initProgressCallback: (p) => status(`${p.text}`),
+    });
+    const loadS = (performance.now() - t0) / 1000;
+    results.model.loadSeconds = loadS;
+    log(`loaded in ${fmt(loadS)} s`);
+
+    const extra = id.startsWith("Qwen3") ? { enable_thinking: false } : undefined;
+    const gen = async (c, constrained) => {
+      const req = {
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: promptFor(c) + (constrained ? "" : "\nAnswer as JSON with keys title and body.") }],
+        temperature: 0.8, top_p: 0.95, max_tokens: 160,
+        ...(constrained ? { response_format: { type: "json_object", schema: JSON.stringify(SCHEMA) } } : {}),
+        ...(extra ? { extra_body: extra } : {}),
+      };
+      const t = performance.now();
+      const r = await engine.chat.completions.create(req);
+      const wall = (performance.now() - t) / 1000;
+      const u = r.usage || {}; const x = u.extra || {};
+      return { text: r.choices[0].message.content, wall, ttft: x.time_to_first_token_s, prefill: x.prefill_tokens_per_s, decode: x.decode_tokens_per_s, inTok: u.prompt_tokens, outTok: u.completion_tokens };
+    };
+
+    status("Warm-up generation…");
+    await gen(CARDS[0], true);
+    await engine.resetChat();
+
+    const n = Math.max(1, Math.min(20, Number($("n").value) || 6));
+    // Mostly constrained runs; every third run is unconstrained to compare grammar overhead and failure rate.
+    for (let i = 0; i < n; i++) {
+      const c = CARDS[i % CARDS.length];
+      const constrained = i % 3 !== 2;
+      status(`Generating review ${i + 1} of ${n}…`);
+      const g = await gen(c, constrained);
+      await engine.resetChat();
+      const v = validate(g.text, c);
+      const shown = v.ok ? v.obj : template(c);
+      const row = { i: i + 1, guest: c.name, stars: c.stars, constrained, ...g, valid: v.ok, why: v.why ?? null, shown };
+      results.runs.push(row);
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${i + 1}</td><td>${c.name}, ${c.stars}★<br><span style="color:var(--muted)">${c.complaint ?? "no complaint"}</span></td><td>${constrained ? "JSON schema" : "free"}</td><td>${fmt(g.ttft, 2)}</td><td>${fmt(g.prefill, 0)}</td><td>${fmt(g.decode, 1)}</td><td>${g.outTok ?? "–"}</td><td class="${v.ok ? "ok" : "bad"}">${v.ok ? "yes" : "no: " + v.why}</td><td class="review"><b>${escapeHtml(shown.title)}</b><br>${escapeHtml(shown.body)}${v.ok ? "" : " <i>(template)</i>"}</td>`;
+      $("runs").querySelector("tbody").appendChild(tr);
+      renderSummary();
+    }
+    results.finishedAt = new Date().toISOString();
+    status("Done. Copy the results JSON and paste it into the thread.");
+    $("copy").disabled = false;
+    window.__simbnbResults = results;
+    log("RESULTS " + JSON.stringify(summary()));
+  } catch (e) {
+    status(`Failed: ${e.message || e}`);
+    log(`ERROR ${e.stack || e}`);
+    results.error = String(e.message || e);
+    window.__simbnbResults = results;
+    $("copy").disabled = false;
+  } finally {
+    $("run").disabled = false;
+  }
+}
+
+function summary() {
+  const c = results.runs.filter((r) => r.constrained), f = results.runs.filter((r) => !r.constrained);
+  return {
+    model: results.model.id, cachedBefore: results.model.cachedBefore,
+    downloadMB: (results.model.weightsMB ?? 0) + (results.model.libMB ?? 0),
+    loadSeconds: results.model.loadSeconds,
+    medianTTFT: median(results.runs.map((r) => r.ttft)),
+    medianPrefillTokS: median(results.runs.map((r) => r.prefill)),
+    medianDecodeTokS_json: median(c.map((r) => r.decode)),
+    medianDecodeTokS_free: median(f.map((r) => r.decode)),
+    medianSecondsPerReview: median(results.runs.map((r) => r.wall)),
+    validJson: `${c.filter((r) => r.valid).length}/${c.length}`,
+    validFree: `${f.filter((r) => r.valid).length}/${f.length}`,
+    gpu: [results.device.vendor, results.device.architecture].filter(Boolean).join(" "),
+  };
+}
+function renderSummary() {
+  const s = summary();
+  kv($("summary"), [
+    ["Download (weights + lib)", `${fmt(s.downloadMB, 0)} MB`],
+    [`Load time (${s.cachedBefore ? "cached" : "cold"})`, `${fmt(s.loadSeconds)} s`],
+    ["Median decode, JSON mode", `${fmt(s.medianDecodeTokS_json)} tok/s`],
+    ["Median decode, free text", `${fmt(s.medianDecodeTokS_free)} tok/s`],
+    ["Median prefill", `${fmt(s.medianPrefillTokS, 0)} tok/s`],
+    ["Median time per review", `${fmt(s.medianSecondsPerReview)} s`],
+    ["Valid (JSON mode)", s.validJson],
+    ["Valid (free text)", s.validFree],
+  ]);
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+
+$("run").addEventListener("click", run);
+$("copy").addEventListener("click", async () => {
+  const text = JSON.stringify({ summary: summary(), ...results }, null, 2);
+  try { await navigator.clipboard.writeText(text); status("Results copied."); } catch { log(text); status("Clipboard blocked; results printed in the log."); }
+});
+probeDevice().catch((e) => log(`device probe failed: ${e}`));
+const qp = new URLSearchParams(location.search);
+if (qp.get("model")) $("model").value = qp.get("model");
+if (qp.get("n")) $("n").value = qp.get("n");
+if (qp.get("autorun")) setTimeout(run, 500);
+</script>
+</body>
+</html>

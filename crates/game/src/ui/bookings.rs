@@ -1,0 +1,228 @@
+//! Inbox: booking requests with accept / decline / counter-offer, and upcoming stays
+//! (GDD "Demand and booking model"). Accepting shows the expected money effect first:
+//! room revenue, the channel fee and the KOR line.
+
+use super::common::{BAD, GOOD, WARN};
+use crate::driver::GameState;
+use bevy_egui::egui;
+use sim_core::domain::guests::{
+    BookingRequest, BookingStatus, Channel, DemandCommand, DemandTuning,
+};
+use sim_core::domain::rules::VatRegime;
+use sim_core::ids::RequestId;
+use sim_core::time::TICKS_PER_HOUR;
+use sim_core::{Cents, PlayerCommand, World};
+use std::collections::BTreeMap;
+
+/// Counter-offer prices typed per request, in euros.
+#[derive(Debug, Default)]
+pub struct Form {
+    counter: BTreeMap<RequestId, u32>,
+}
+
+/// Host fee on a booking through `channel` (GDD channel table).
+pub fn channel_fee(t: &DemandTuning, channel: Channel, value: Cents) -> Cents {
+    let bp = t
+        .channels
+        .iter()
+        .find(|c| c.channel == channel)
+        .map_or(0, |c| c.fee_bp);
+    value.mul_bp(bp)
+}
+
+/// Expected effect of accepting `req`, one line for the hover and the row.
+pub fn accept_effect(world: &World, t: &sim_core::Tuning, req: &BookingRequest) -> String {
+    let total: Cents = req.prices.iter().copied().sum();
+    let fee = channel_fee(&t.demand, req.channel, total);
+    let mut s = format!("+{total} room revenue, −{fee} {:?} fee", req.channel);
+    if world.rules.vat == VatRegime::Kor {
+        let (line, warn) = t.rules.kor;
+        let after = world.rules.turnover_ytd + total;
+        if after >= line {
+            s.push_str(&format!(
+                ". Ends KOR: turnover this year {after} >= {line}, VAT from then on"
+            ));
+        } else if after >= warn {
+            s.push_str(&format!(
+                ". Turnover this year {after}, near the KOR line {line}"
+            ));
+        }
+    }
+    s
+}
+
+/// Draw the inbox.
+pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec<PlayerCommand>) {
+    let w = game.engine.world();
+    let t = game.engine.tuning();
+    ui.heading("Booking requests");
+    if w.demand.requests.is_empty() {
+        ui.weak(
+            "No requests. Guests ask for rooms that are a guest room, have a bed, are priced \
+             and open, on at least one listed channel.",
+        );
+    } else {
+        egui::Grid::new("requests")
+            .striped(true)
+            .num_columns(8)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                for h in [
+                    "Guest", "Room", "Arrival", "Nights", "Channel", "Price", "Expires", "",
+                ] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for req in &w.demand.requests {
+                    request_row(ui, w, t, req, form, cmds);
+                    ui.end_row();
+                }
+            });
+    }
+    form.counter
+        .retain(|id, _| w.demand.requests.iter().any(|r| r.id == *id));
+
+    ui.add_space(12.0);
+    ui.heading("Upcoming and current stays");
+    let today = w.today();
+    let mut any = false;
+    egui::Grid::new("bookings")
+        .striped(true)
+        .num_columns(6)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            for b in w.demand.bookings.values() {
+                let live = matches!(
+                    b.status,
+                    BookingStatus::Confirmed | BookingStatus::CheckedIn
+                );
+                if !live || b.departure() <= today {
+                    continue;
+                }
+                if !any {
+                    for h in ["Guest", "Room", "Dates", "Party", "Total", "Status"] {
+                        ui.strong(h);
+                    }
+                    ui.end_row();
+                    any = true;
+                }
+                ui.label(guest_name(w, b.guest));
+                ui.label(room_name(w, b.room));
+                ui.label(format!(
+                    "{} – {} ({} n)",
+                    short_date(w, b.arrival),
+                    short_date(w, b.departure()),
+                    b.nights
+                ));
+                ui.label(b.party.to_string());
+                ui.label(b.total().to_string());
+                ui.label(match b.status {
+                    BookingStatus::CheckedIn => "in the house",
+                    _ => "confirmed",
+                });
+                ui.end_row();
+            }
+        });
+    if !any {
+        ui.weak("No bookings yet.");
+    }
+}
+
+fn request_row(
+    ui: &mut egui::Ui,
+    w: &World,
+    t: &sim_core::Tuning,
+    req: &BookingRequest,
+    form: &mut Form,
+    cmds: &mut Vec<PlayerCommand>,
+) {
+    let guest = w.demand.guests.get(&req.guest);
+    let who = guest.map_or_else(
+        || "?".to_string(),
+        |g| format!("{} ({:?}, party of {})", g.first_name, g.archetype, g.party),
+    );
+    ui.label(who);
+    ui.label(room_name(w, req.room));
+    ui.label(short_date(w, req.arrival));
+    ui.label(req.nights.to_string());
+    ui.label(format!("{:?}", req.channel));
+    let total: Cents = req.prices.iter().copied().sum();
+    let avg = Cents(total.0 / req.prices.len().max(1) as i64);
+    ui.label(format!("{total} ({avg}/n)"));
+    let hours = req.expires.0.saturating_sub(w.now().0) / TICKS_PER_HOUR as u64;
+    ui.colored_label(if hours < 6 { WARN } else { GOOD }, format!("{hours} h"));
+    ui.horizontal(|ui| {
+        let effect = accept_effect(w, t, req);
+        if ui
+            .button("Accept")
+            .on_hover_text(format!("Expected effect: {effect}"))
+            .clicked()
+        {
+            cmds.push(PlayerCommand::Demand(DemandCommand::Accept(req.id)));
+        }
+        if ui.button("Decline").clicked() {
+            cmds.push(PlayerCommand::Demand(DemandCommand::Decline(req.id)));
+        }
+        let default_eur = (avg.0 / 100).max(1) as u32;
+        let price = form.counter.entry(req.id).or_insert(default_eur);
+        ui.add(
+            egui::DragValue::new(price)
+                .range(1..=1000)
+                .prefix("€")
+                .suffix("/n"),
+        );
+        let offered = Cents::euros(*price as i64);
+        let hint = format!(
+            "Offer {offered} a night ({} in total). If it is above what the guest will pay, \
+             they walk away.",
+            offered * req.nights as i64
+        );
+        if ui.button("Counter").on_hover_text(hint).clicked() {
+            cmds.push(PlayerCommand::Demand(DemandCommand::CounterOffer {
+                request: req.id,
+                nightly: offered,
+            }));
+        }
+        if effect.contains("Ends KOR") {
+            ui.colored_label(BAD, "KOR!");
+        }
+    });
+}
+
+fn guest_name(w: &World, id: sim_core::ids::GuestId) -> String {
+    w.demand
+        .guests
+        .get(&id)
+        .map_or_else(|| "?".into(), |g| g.first_name.clone())
+}
+
+/// Room display name.
+pub fn room_name(w: &World, id: sim_core::ids::RoomId) -> String {
+    w.house
+        .room(id)
+        .map_or_else(|| format!("{id}"), |r| r.name.clone())
+}
+
+/// "Fri 1/1" style date for a day.
+pub fn short_date(w: &World, day: sim_core::Day) -> String {
+    let d = w.clock.date_of(day);
+    format!("{:?} {}/{}", d.weekday(), d.day, d.month)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_a_takes_fifteen_percent() {
+        let t = DemandTuning::default();
+        assert_eq!(
+            channel_fee(&t, Channel::PlatformA, Cents::euros(200)),
+            Cents::euros(30)
+        );
+        assert_eq!(
+            channel_fee(&t, Channel::HostNetwork, Cents::euros(200)),
+            Cents::ZERO
+        );
+    }
+}

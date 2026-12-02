@@ -1,6 +1,107 @@
-// Event deck. One entry per card; see sim_core::domain::events::EventCard.
-// Ticket EVT-1 writes the first twenty cards.
+// Event deck (GDD "Events, seasons and variation", Event cards). One entry per card; see
+// sim_core::domain::events::EventCard.
+//
+// * Money is in cents: Cash((-15000)) is -€150. Fine(..) goes to the Fines account and is
+//   scaled by difficulty (Cosy ×0.5).
+// * season_mult is (winter, spring, summer, autumn).
+// * Option 0 is what happens if the player does not answer before the deadline, so make
+//   it the "do nothing" choice. A card with one option is a notification.
+// * StayDelta(delta, tag) adds a note to the affected guest's stay; the tag is what the
+//   review and the narrator talk about.
+// * Labels are text keys; the narrator and the UI turn them into words.
 [
+    // ---- Guests -----------------------------------------------------------------------
+    (
+        key: "guest_lockout",
+        deck: Guests,
+        bad: true,
+        weight: 1.0,
+        season_mult: (1.0, 1.0, 1.2, 1.0),
+        cooldown_days: 30,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "let_them_wait", effects: [StayDelta(-1.5, CheckInWait)], risk: None),
+            (label: "get_up_and_let_in", effects: [Energy(-10.0), Stress(3.0), StayDelta(0.5, HandledWell)], risk: None),
+        ],
+    ),
+    (
+        key: "candle_fire_alarm",
+        deck: Guests,
+        bad: true,
+        weight: 0.8,
+        season_mult: (1.5, 1.0, 0.6, 1.2),
+        cooldown_days: 60,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "reset_the_alarm", effects: [Stress(3.0), StayDelta(-0.5, HandledWell)], risk: Some((p: 0.3, effects: [Goodwill(-5.0)]))),
+            (label: "warn_them_firmly", effects: [Stress(2.0), StayDelta(-1.0, HandledWell)], risk: None),
+        ],
+    ),
+    (
+        key: "lost_passport",
+        deck: Guests,
+        bad: true,
+        weight: 0.6,
+        season_mult: (0.8, 1.0, 1.3, 1.0),
+        cooldown_days: 90,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "give_directions", effects: [StayDelta(-0.5, HandledWell)], risk: None),
+            (label: "drive_to_the_consulate", effects: [Energy(-15.0), Cash((-2000)), StayDelta(1.0, HandledWell)], risk: None),
+        ],
+    ),
+    (
+        key: "food_allergy",
+        deck: Guests,
+        bad: true,
+        weight: 0.8,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 45,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "usual_breakfast", effects: [StayDelta(-1.5, DietMissed)], risk: Some((p: 0.1, effects: [StayDelta(-1.5, DietMissed)]))),
+            (label: "shop_specially", effects: [Cash((-1500)), Energy(-4.0), StayDelta(1.0, DietMet)], risk: None),
+        ],
+    ),
+    (
+        key: "proposal_at_breakfast",
+        deck: Guests,
+        bad: false,
+        weight: 0.6,
+        season_mult: (1.2, 1.3, 1.0, 0.8),
+        cooldown_days: 60,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "keep_it_simple", effects: [StayDelta(0.5, Surprise)], risk: None),
+            (label: "bake_a_cake", effects: [Cash((-2500)), Energy(-5.0), StayDelta(1.5, Surprise), Harmony(Some(Child), 3.0)], risk: None),
+        ],
+    ),
+    (
+        key: "influencer_stay",
+        deck: Guests,
+        bad: false,
+        weight: 0.5,
+        season_mult: (0.8, 1.2, 1.2, 1.0),
+        cooldown_days: 90,
+        conditions: [GuestsInHouse, RatingAtLeast(8.0)],
+        options: [
+            (label: "treat_as_any_guest", effects: [], risk: Some((p: 0.3, effects: [Demand(1.2, 14)]))),
+            (label: "free_upgrade", effects: [Cash((-5000)), Energy(-5.0), StayDelta(1.0, Surprise)], risk: Some((p: 0.6, effects: [Demand(1.3, 21)]))),
+        ],
+    ),
+    (
+        key: "guest_leaves_a_gift",
+        deck: Guests,
+        bad: false,
+        weight: 0.6,
+        season_mult: (1.2, 1.0, 1.0, 1.0),
+        cooldown_days: 30,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "noted", effects: [Harmony(None, 2.0), Stress(-2.0), StayDelta(0.3, FriendlyHost)], risk: None),
+        ],
+    ),
+    // ---- House ------------------------------------------------------------------------
     (
         key: "boiler_hiccup",
         deck: House,
@@ -10,8 +111,344 @@
         cooldown_days: 30,
         conditions: [GuestsInHouse],
         options: [
+            (label: "fix_it_yourself", effects: [Stress(5.0), Energy(-8.0)], risk: Some((p: 0.3, effects: [StayDelta(-1.0, ColdShower), System(Boiler, -10.0)]))),
             (label: "call_plumber", effects: [Cash((-15000)), System(Boiler, 20.0)], risk: None),
-            (label: "fix_it_yourself", effects: [Stress(5.0)], risk: Some((p: 0.3, effects: [StayDelta(-1.0)]))),
+        ],
+    ),
+    (
+        key: "bathroom_leak",
+        deck: House,
+        bad: true,
+        weight: 0.7,
+        season_mult: (1.3, 1.0, 0.8, 1.1),
+        cooldown_days: 60,
+        conditions: [],
+        options: [
+            (label: "patch_it", effects: [Stress(6.0), Energy(-10.0), CloseRoom(2)], risk: Some((p: 0.4, effects: [System(Plumbing, -20.0), Cash((-60000)), StayDelta(-2.0, Leak)]))),
+            (label: "call_plumber", effects: [Cash((-35000)), CloseRoom(1), System(Plumbing, 10.0)], risk: None),
+        ],
+    ),
+    (
+        key: "power_cut",
+        deck: House,
+        bad: true,
+        weight: 0.6,
+        season_mult: (1.5, 0.8, 0.8, 1.2),
+        cooldown_days: 45,
+        conditions: [],
+        options: [
+            (label: "wait_it_out", effects: [Stress(3.0), StayDelta(-0.5, TooCold)], risk: None),
+        ],
+    ),
+    (
+        key: "mice",
+        deck: House,
+        bad: true,
+        weight: 0.6,
+        season_mult: (1.3, 0.6, 0.4, 1.5),
+        cooldown_days: 90,
+        conditions: [Months(10, 3)],
+        options: [
+            (label: "set_traps_yourself", effects: [Stress(4.0), Energy(-6.0)], risk: Some((p: 0.4, effects: [CloseRoom(2), StayDelta(-2.0, Dusty)]))),
+            (label: "pest_control", effects: [Cash((-18000))], risk: None),
+        ],
+    ),
+    (
+        key: "renovation_next_door",
+        deck: House,
+        bad: true,
+        weight: 0.4,
+        season_mult: (0.6, 1.2, 1.2, 1.0),
+        cooldown_days: 180,
+        conditions: [],
+        options: [
+            (label: "put_up_with_it", effects: [Stress(3.0), Demand(0.85, 14)], risk: None),
+            (label: "talk_to_the_builder", effects: [Energy(-3.0)], risk: Some((p: 0.5, effects: [Demand(0.85, 14), Goodwill(-3.0)]))),
+        ],
+    ),
+    // ---- Family -----------------------------------------------------------------------
+    (
+        key: "school_play",
+        deck: Family,
+        bad: false,
+        weight: 0.8,
+        season_mult: (1.2, 1.2, 0.6, 1.0),
+        cooldown_days: 60,
+        conditions: [],
+        options: [
+            (label: "skip_it_for_check_in", effects: [Harmony(Some(Child), -15.0), Stress(3.0)], risk: None),
+            (label: "go_to_the_play", effects: [Harmony(Some(Child), 10.0)], risk: Some((p: 0.5, effects: [StayDelta(-1.0, CheckInWait)]))),
+            (label: "ask_partner_to_cover", effects: [Harmony(Some(Partner), -8.0), Harmony(Some(Child), 5.0)], risk: None),
+        ],
+    ),
+    (
+        key: "exam_month",
+        deck: Family,
+        bad: true,
+        weight: 0.8,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 300,
+        conditions: [Months(5, 6)],
+        options: [
+            (label: "carry_on", effects: [Harmony(Some(Teen), -15.0)], risk: None),
+            (label: "fewer_guests_for_a_week", effects: [Harmony(Some(Teen), 10.0), Demand(0.6, 7)], risk: None),
+        ],
+    ),
+    (
+        key: "grandparent_needs_care",
+        deck: Family,
+        bad: true,
+        weight: 0.4,
+        season_mult: (1.3, 1.0, 0.8, 1.0),
+        cooldown_days: 240,
+        conditions: [DayAtLeast(30)],
+        options: [
+            (label: "visit_at_weekends", effects: [Energy(-15.0), Stress(8.0), Harmony(None, -5.0)], risk: None),
+            (label: "pay_for_home_care", effects: [Cash((-40000)), Harmony(None, 5.0)], risk: None),
+        ],
+    ),
+    (
+        key: "partner_job_offer",
+        deck: Family,
+        bad: false,
+        weight: 0.3,
+        season_mult: (1.0, 1.0, 0.8, 1.2),
+        cooldown_days: 365,
+        conditions: [DayAtLeast(60)],
+        options: [
+            (label: "stay_as_we_are", effects: [Harmony(Some(Partner), -10.0)], risk: None),
+            (label: "take_the_job", effects: [Cash((50000)), Harmony(Some(Partner), 20.0), Stress(10.0), Energy(-10.0)], risk: None),
+        ],
+    ),
+    (
+        key: "teen_offers_help",
+        deck: Family,
+        bad: false,
+        weight: 0.6,
+        season_mult: (1.0, 1.0, 1.3, 1.0),
+        cooldown_days: 60,
+        conditions: [],
+        options: [
+            (label: "not_now", effects: [Harmony(Some(Teen), -3.0)], risk: None),
+            (label: "pay_pocket_money", effects: [Cash((-2000)), Harmony(Some(Teen), 8.0), Energy(5.0)], risk: None),
+        ],
+    ),
+    // ---- Community --------------------------------------------------------------------
+    (
+        key: "parking_complaint",
+        deck: Community,
+        bad: true,
+        weight: 0.8,
+        season_mult: (0.8, 1.0, 1.2, 1.0),
+        cooldown_days: 45,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "ignore_it", effects: [Goodwill(-10.0)], risk: Some((p: 0.25, effects: [Complaint("parking")]))),
+            (label: "apologise_in_person", effects: [Energy(-4.0), Goodwill(5.0)], risk: None),
+        ],
+    ),
+    (
+        key: "street_festival",
+        deck: Community,
+        bad: false,
+        weight: 0.6,
+        season_mult: (0.0, 1.0, 1.5, 0.5),
+        cooldown_days: 60,
+        conditions: [Months(5, 9)],
+        options: [
+            (label: "stay_home", effects: [Goodwill(-2.0)], risk: None),
+            (label: "join_in", effects: [Goodwill(8.0), Energy(-8.0), Harmony(None, 5.0)], risk: None),
+        ],
+    ),
+    (
+        key: "host_neighbours_visitors",
+        deck: Community,
+        bad: false,
+        weight: 0.5,
+        season_mult: (1.2, 1.0, 1.0, 1.0),
+        cooldown_days: 60,
+        conditions: [],
+        options: [
+            (label: "politely_decline", effects: [Goodwill(-5.0)], risk: None),
+            (label: "host_them_free", effects: [Goodwill(10.0), Energy(-10.0), Cash((-3000))], risk: Some((p: 0.15, effects: [Complaint("noise")]))),
+        ],
+    ),
+    (
+        key: "new_neighbour",
+        deck: Community,
+        bad: false,
+        weight: 0.4,
+        season_mult: (0.8, 1.0, 1.2, 1.0),
+        cooldown_days: 365,
+        conditions: [],
+        options: [
+            (label: "say_hello_later", effects: [], risk: None),
+            (label: "bring_stroopwafels", effects: [Cash((-800)), Goodwill(10.0), Energy(-2.0)], risk: None),
+        ],
+    ),
+    (
+        key: "neighbour_compliments_garden",
+        deck: Community,
+        bad: false,
+        weight: 0.5,
+        season_mult: (0.3, 1.5, 1.2, 0.8),
+        cooldown_days: 60,
+        conditions: [],
+        options: [
+            (label: "noted", effects: [Goodwill(5.0)], risk: None),
+        ],
+    ),
+    // ---- Market -----------------------------------------------------------------------
+    (
+        key: "concert_week",
+        deck: Market,
+        bad: false,
+        weight: 0.8,
+        season_mult: (0.2, 1.0, 2.0, 0.8),
+        cooldown_days: 30,
+        conditions: [],
+        options: [
+            (label: "noted", effects: [Demand(1.8, 7)], risk: None),
+        ],
+    ),
+    (
+        key: "train_strike",
+        deck: Market,
+        bad: true,
+        weight: 0.5,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 90,
+        conditions: [],
+        options: [
+            (label: "noted", effects: [Demand(0.6, 3)], risk: None),
+        ],
+    ),
+    (
+        key: "winter_storm",
+        deck: Market,
+        bad: true,
+        weight: 0.6,
+        season_mult: (2.0, 0.5, 0.0, 1.5),
+        cooldown_days: 45,
+        conditions: [Months(10, 3)],
+        options: [
+            (label: "batten_down", effects: [Demand(0.7, 3)], risk: Some((p: 0.3, effects: [System(Plumbing, -15.0), CloseRoom(1)]))),
+            (label: "check_the_roof_first", effects: [Demand(0.7, 3), Cash((-12000)), Energy(-4.0)], risk: None),
+        ],
+    ),
+    (
+        key: "airline_disruption",
+        deck: Market,
+        bad: true,
+        weight: 0.4,
+        season_mult: (0.8, 1.0, 1.3, 1.0),
+        cooldown_days: 120,
+        conditions: [],
+        options: [
+            (label: "noted", effects: [Demand(0.5, 5)], risk: None),
+        ],
+    ),
+    (
+        key: "remote_work_wave",
+        deck: Market,
+        bad: false,
+        weight: 0.4,
+        season_mult: (1.2, 1.0, 0.6, 1.2),
+        cooldown_days: 90,
+        conditions: [],
+        options: [
+            (label: "noted", effects: [Demand(1.3, 21)], risk: None),
+        ],
+    ),
+    (
+        key: "word_of_mouth",
+        deck: Market,
+        bad: false,
+        weight: 0.5,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 60,
+        conditions: [RatingAtLeast(8.5)],
+        options: [
+            (label: "noted", effects: [Demand(1.2, 10)], risk: None),
+        ],
+    ),
+    // ---- Regulatory -------------------------------------------------------------------
+    (
+        key: "tax_letter",
+        deck: Regulatory,
+        bad: true,
+        weight: 0.5,
+        season_mult: (1.0, 1.5, 0.6, 1.0),
+        cooldown_days: 180,
+        conditions: [DayAtLeast(90)],
+        options: [
+            (label: "deal_with_it_later", effects: [Stress(4.0)], risk: Some((p: 0.3, effects: [Fine((-30000))]))),
+            (label: "hire_an_accountant", effects: [Cash((-25000)), Stress(-2.0)], risk: None),
+        ],
+    ),
+    (
+        key: "registration_crackdown",
+        deck: Regulatory,
+        bad: true,
+        weight: 0.4,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 365,
+        conditions: [DayAtLeast(30)],
+        options: [
+            (label: "wait_and_see", effects: [Attitude(-5.0)], risk: Some((p: 0.3, effects: [Inspection(14)]))),
+            (label: "double_check_paperwork", effects: [Energy(-6.0), Stress(3.0), Attitude(5.0)], risk: None),
+        ],
+    ),
+    (
+        key: "inspection_notice",
+        deck: Regulatory,
+        bad: true,
+        weight: 0.3,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 180,
+        conditions: [DayAtLeast(60)],
+        options: [
+            (label: "noted", effects: [Inspection(7), Stress(5.0)], risk: None),
+        ],
+    ),
+    // ---- Temptations ------------------------------------------------------------------
+    (
+        key: "fifth_guest",
+        deck: Temptations,
+        bad: false,
+        weight: 0.5,
+        season_mult: (0.8, 1.0, 1.3, 1.0),
+        cooldown_days: 30,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "say_no", effects: [], risk: None),
+            (label: "take_the_80_euros", effects: [Cash((8000))], risk: Some((p: 0.15, effects: [Fine((-150000)), Attitude(-10.0), Goodwill(-5.0)]))),
+        ],
+    ),
+    (
+        key: "cash_booking",
+        deck: Temptations,
+        bad: false,
+        weight: 0.4,
+        season_mult: (1.0, 1.0, 1.0, 1.0),
+        cooldown_days: 45,
+        conditions: [],
+        options: [
+            (label: "decline", effects: [], risk: None),
+            (label: "take_the_cash", effects: [Cash((36000))], risk: Some((p: 0.1, effects: [Fine((-300000)), Attitude(-15.0)]))),
+        ],
+    ),
+    (
+        key: "rent_whole_house",
+        deck: Temptations,
+        bad: false,
+        weight: 0.4,
+        season_mult: (0.0, 0.5, 2.0, 0.0),
+        cooldown_days: 365,
+        conditions: [Months(6, 8)],
+        options: [
+            (label: "decline", effects: [], risk: None),
+            (label: "rent_it_out", effects: [Cash((250000)), Harmony(None, 10.0)], risk: Some((p: 0.25, effects: [Fine((-600000)), Attitude(-20.0), Complaint("holiday_rental")]))),
         ],
     ),
 ]

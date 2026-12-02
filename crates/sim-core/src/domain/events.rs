@@ -6,7 +6,8 @@
 
 use crate::domain::house::HouseSystem;
 use crate::domain::household::MemberRole;
-use crate::ids::{BookingId, CardInstanceId};
+use crate::domain::stay::FactTag;
+use crate::ids::{BookingId, CardInstanceId, NarrationId};
 use crate::money::Cents;
 use crate::time::{Day, Tick};
 use serde::{Deserialize, Serialize};
@@ -76,8 +77,8 @@ pub enum Effect {
     Goodwill(f64),
     /// Municipality attitude change.
     Attitude(f64),
-    /// Score delta on the affected stay (with a fact tag key for narration).
-    StayDelta(f64),
+    /// Score delta on the affected stay, with the fact tag the review and narrator use.
+    StayDelta(f64, FactTag),
     /// Close the affected (or first guest) room for days.
     CloseRoom(u32),
     /// Demand multiplier for days.
@@ -88,6 +89,9 @@ pub enum Effect {
     Complaint(String),
     /// Triggers an inspection within days.
     Inspection(u32),
+    /// A fine (negative), posted to `Account::Fines` and scaled by the difficulty's fine
+    /// multiplier.
+    Fine(Cents),
 }
 
 /// A risky outcome: with probability `p`, apply `effects` too.
@@ -146,6 +150,16 @@ pub struct CardInstance {
     pub chosen: Option<usize>,
     /// Auto-resolves with option 0 at this tick if the player does not choose.
     pub deadline: Tick,
+    /// Narration requested when the card was drawn (event flavour or letter).
+    #[serde(default)]
+    pub text: Option<NarrationId>,
+}
+
+impl EventCard {
+    /// True if the player has a choice (two or more options).
+    pub fn is_decision(&self) -> bool {
+        self.options.len() >= 2
+    }
 }
 
 /// Saved events state.
@@ -161,8 +175,26 @@ pub struct EventsState {
     pub cooldowns: BTreeMap<String, Day>,
     /// Days of recent bad events (storyteller).
     pub recent_bad: Vec<Day>,
-    /// Active demand modifiers (multiplier, last day).
+    /// Active demand modifiers (multiplier, last day inclusive). DEM-1 multiplies them all.
     pub demand_mods: Vec<(f64, Day)>,
+    /// An inspection an event card triggered, due on this day. RUL-1 reads it and runs the
+    /// inspection on that day; the event deck clears it once the day has passed.
+    #[serde(default)]
+    pub inspection_due: Option<Day>,
+    /// Day the last card was drawn (storyteller "quiet stretch" rule).
+    #[serde(default)]
+    pub last_drawn: Option<Day>,
+}
+
+impl EventsState {
+    /// Product of the demand modifiers active on `day` (1.0 when none).
+    pub fn demand_mult(&self, day: Day) -> f64 {
+        self.demand_mods
+            .iter()
+            .filter(|(_, last)| day <= *last)
+            .map(|(m, _)| *m)
+            .product()
+    }
 }
 
 impl Default for EventsState {
@@ -174,6 +206,8 @@ impl Default for EventsState {
             cooldowns: BTreeMap::new(),
             recent_bad: Vec::new(),
             demand_mods: Vec::new(),
+            inspection_due: None,
+            last_drawn: None,
         }
     }
 }
@@ -204,6 +238,8 @@ pub enum EventsEvent {
         /// Risk happened.
         risk_hit: bool,
     },
+    /// A card effect asked for an inspection on this day (see `EventsState::inspection_due`).
+    InspectionTriggered(Day),
 }
 
 /// Events tuning.
@@ -220,6 +256,21 @@ pub struct EventsTuning {
     pub low_cash_failure_mult: f64,
     /// Hours before an unanswered card auto-resolves.
     pub card_deadline_hours: u32,
+    /// Hour of the day (0–23) at which the daily draw happens (after arrivals).
+    pub draw_hour: u32,
+    /// Window in days for counting the bad streak.
+    pub bad_window_days: u32,
+    /// Days the bad-card damping lasts after a streak.
+    pub bad_damp_days: u32,
+    /// Weight multiplier for bad cards while damped (½).
+    pub bad_damp_mult: f64,
+    /// Cash below this counts as "low cash" for the house-failure rule.
+    pub low_cash: Cents,
+    /// Days without any card that count as a quiet stretch.
+    pub quiet_days: u32,
+    /// Weight multiplier for social and story cards (Guests, Family, Community) after a
+    /// quiet stretch.
+    pub quiet_social_mult: f64,
 }
 
 impl Default for EventsTuning {
@@ -230,6 +281,13 @@ impl Default for EventsTuning {
             bad_streak: 2,
             low_cash_failure_mult: 0.7,
             card_deadline_hours: 48,
+            draw_hour: 18,
+            bad_window_days: 7,
+            bad_damp_days: 7,
+            bad_damp_mult: 0.5,
+            low_cash: Cents::euros(1000),
+            quiet_days: 7,
+            quiet_social_mult: 1.5,
         }
     }
 }

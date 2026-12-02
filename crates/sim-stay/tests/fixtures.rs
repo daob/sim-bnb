@@ -260,9 +260,9 @@ fn careless_vs_good_play_ratings() {
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     let (c, gd) = (mean(&careless), mean(&good));
     println!("mean year-one rating: careless {c:.2}, good {gd:.2}");
-    // Good play lands in the GDD band. Careless play measures about 6.8, a little under the
-    // GDD's 7.0–7.8: the attic's weak-Wi-Fi note (−0.5 every stay) and unrefreshed rooms
-    // weigh most. Left for the balance pass (BAL-1); here only the gap is checked.
+    // Good play lands in the GDD band. Careless play may sit a little under the GDD's 7.0–7.8
+    // (the attic's weak-Wi-Fi note, −0.5 every stay, and unrefreshed rooms weigh most). That
+    // is left for the balance pass (BAL-1); here only the gap is checked.
     assert!((8.6..=9.2).contains(&gd), "good {gd}");
     assert!(c <= 7.8 && gd - c >= 1.2, "careless {c} vs good {gd}");
 }

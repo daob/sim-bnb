@@ -95,9 +95,19 @@ pub fn quiet(t: &StayTuning, n: &NoiseInputs) -> (f64, Vec<FactTag>) {
     (v.clamp(0.0, 10.0), facts)
 }
 
-/// Amenities 0–10: Wi-Fi, desk, bikes, en-suite vs shared bathroom, plumbing.
-/// Returns `SharedBathroom` as a fact when the room has no en-suite.
-pub fn amenities(t: &StayTuning, room: &Room, house: &HouseState) -> (f64, Option<FactTag>) {
+/// Amenities 0–10: desk, bikes, en-suite vs shared bathroom, plumbing.
+///
+/// Wi-Fi is scored once only, by the house's `WeakWifi` note (weak attic signal −0.5, broken
+/// Wi-Fi −0.5 or −2 for business guests). Here a weak or broken signal is recorded as a
+/// `WeakWifi` fact for review tags, with no score effect. Floors at or above
+/// `weak_floor` (the house's `weak_wifi_floor`) are weak without mesh. Also returns
+/// `SharedBathroom` as a fact when the room has no en-suite.
+pub fn amenities(
+    t: &StayTuning,
+    room: &Room,
+    house: &HouseState,
+    weak_floor: u8,
+) -> (f64, Vec<FactTag>) {
     let mut v = t.amen_base;
     if room.en_suite {
         v += t.amen_en_suite;
@@ -108,19 +118,19 @@ pub fn amenities(t: &StayTuning, room: &Room, house: &HouseState) -> (f64, Optio
     if house.bikes > 0 {
         v += t.amen_bikes;
     }
-    let (good, weak, down) = t.amen_wifi;
-    v += if house.is_broken(HouseSystem::Wifi) {
-        down
-    } else if room.floor >= t.weak_wifi_floor && !house.has_upgrade(Upgrade::MeshWifi) {
-        weak
-    } else {
-        good
-    };
     if house.is_broken(HouseSystem::Plumbing) {
         v -= t.amen_plumbing_broken;
     }
-    let fact = (!room.en_suite).then_some(FactTag::SharedBathroom);
-    (v.clamp(0.0, 10.0), fact)
+    let mut facts = Vec::new();
+    if house.is_broken(HouseSystem::Wifi)
+        || (room.floor >= weak_floor && !house.has_upgrade(Upgrade::MeshWifi))
+    {
+        facts.push(FactTag::WeakWifi);
+    }
+    if !room.en_suite {
+        facts.push(FactTag::SharedBathroom);
+    }
+    (v.clamp(0.0, 10.0), facts)
 }
 
 /// Tags that count as a good local tip for the Location factor.
@@ -228,9 +238,9 @@ fn night_for(world: &World, ctx: &Ctx, b: &Booking, rec: &StayRecord) -> Option<
     samples.push((StayFactor::Quiet, q, 1.0));
     facts.extend(fs);
 
-    let (a, f) = amenities(t, room, &world.house);
+    let (a, fs) = amenities(t, room, &world.house, tuning.house.weak_wifi_floor);
     samples.push((StayFactor::Amenities, a, 1.0));
-    facts.extend(f);
+    facts.extend(fs);
 
     samples.push((StayFactor::Location, location(t, rec), 1.0));
 
@@ -393,11 +403,14 @@ mod tests {
         let t = StayTuning::default();
         let mut h = HouseState::default();
         let r = room();
-        // Attic without mesh: weak Wi-Fi (no bonus; the house adds the note).
-        assert_eq!(amenities(&t, &r, &h), (6.0, Some(FactTag::SharedBathroom)));
+        let w = FactTag::WeakWifi;
+        let sb = FactTag::SharedBathroom;
+        // Attic without mesh: same Amenities as a lower room (the house's note scores the
+        // weak signal), but tagged WeakWifi.
+        assert_eq!(amenities(&t, &r, &h, 2), (7.0, vec![w, sb]));
         let mut low = room();
         low.floor = 1;
-        assert_eq!(amenities(&t, &low, &h).0, 7.0);
+        assert_eq!(amenities(&t, &low, &h, 2), (7.0, vec![sb]));
         h.systems.insert(
             HouseSystem::Wifi,
             sim_core::domain::house::SystemState {
@@ -405,14 +418,14 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(amenities(&t, &low, &h).0, 5.0);
+        assert_eq!(amenities(&t, &low, &h, 2), (7.0, vec![w, sb]));
         h.systems.clear();
         h.upgrades.insert(Upgrade::MeshWifi);
         h.bikes = 1;
         let mut nice = room();
         nice.en_suite = true;
         nice.desk = true;
-        assert_eq!(amenities(&t, &nice, &h), (9.5, None));
+        assert_eq!(amenities(&t, &nice, &h, 2), (9.5, vec![]));
     }
 
     #[test]

@@ -403,7 +403,9 @@ pub struct StayTuning {
     /// A noise source costing at least this much Quiet becomes a `ThinWalls` / `NoisyKids`
     /// fact (1). Not in the GDD.
     pub quiet_noise_fact_at: f64,
-    /// Amenities before extras (6). Not in the GDD.
+    /// Amenities before extras, with working Wi-Fi (7). Not in the GDD. Weak or broken Wi-Fi
+    /// does not change Amenities: the house adds a `WeakWifi` note for it, and counting it
+    /// here too would charge it twice.
     pub amen_base: f64,
     /// Amenities for an en-suite bathroom (1.5). Not in the GDD.
     pub amen_en_suite: f64,
@@ -411,13 +413,8 @@ pub struct StayTuning {
     pub amen_desk: f64,
     /// Amenities when guest bikes are available (0.5). Not in the GDD.
     pub amen_bikes: f64,
-    /// Amenities for good Wi-Fi (+1), weak Wi-Fi (0), Wi-Fi down (−1). Not in the GDD. Weak
-    /// and broken Wi-Fi also get a `WeakWifi` note from the house, so these stay small.
-    pub amen_wifi: (f64, f64, f64),
     /// Amenities lost while the plumbing is broken (1). Not in the GDD.
     pub amen_plumbing_broken: f64,
-    /// Floors at or above this have weak Wi-Fi without mesh (2 = attic; mirrors the house).
-    pub weak_wifi_floor: u8,
     /// Location added per local-tip note (0.5). Not in the GDD.
     pub location_tip_bonus: f64,
     /// Cap on the location tip bonus (1.5). Not in the GDD.
@@ -497,13 +494,11 @@ impl Default for StayTuning {
             quiet_event_noise: 0.5,
             quiet_soundproof_bonus: 2.0,
             quiet_noise_fact_at: 1.0,
-            amen_base: 6.0,
+            amen_base: 7.0,
             amen_en_suite: 1.5,
             amen_desk: 0.5,
             amen_bikes: 0.5,
-            amen_wifi: (1.0, 0.0, -1.0),
             amen_plumbing_broken: 1.0,
-            weak_wifi_floor: 2,
             location_tip_bonus: 0.5,
             location_tip_max: 1.5,
             value_base_slope: (8.0, 6.0),

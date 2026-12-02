@@ -124,9 +124,10 @@ fn nightly_samples_each_factor_once_per_night() {
     assert!(!rec.samples.contains_key(&StayFactor::Breakfast));
     // Good bed and decor: 8.0 + 0.3.
     assert!((rec.factor_mean(StayFactor::Comfort).unwrap() - 8.3).abs() < 1e-9);
-    // Attic without mesh: weak Wi-Fi, shared bathroom.
-    assert!((rec.factor_mean(StayFactor::Amenities).unwrap() - 6.0).abs() < 1e-9);
+    // Attic without mesh: shared bathroom; weak Wi-Fi is a fact only (the house notes it).
+    assert!((rec.factor_mean(StayFactor::Amenities).unwrap() - 7.0).abs() < 1e-9);
     assert!(rec.facts.contains(&FactTag::SharedBathroom));
+    assert!(rec.facts.contains(&FactTag::WeakWifi));
     // Quiet: 9 − insulation (80 → 0.4) − one child 0.3.
     assert!((rec.factor_mean(StayFactor::Quiet).unwrap() - 8.3).abs() < 1e-9);
     // q = 1.0 room, standard segment: fair €105, so Value = 8.

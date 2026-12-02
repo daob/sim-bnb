@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use narrator::{Narrator, TemplateBackend};
 use sim_core::time::TICKS_PER_DAY;
-use sim_core::{NewGameConfig, PlayerCommand};
+use sim_core::{CommandOutcome, NewGameConfig, PlayerCommand};
 use sim_engine::Engine;
 
 /// Game speed. 1× is one tick per real second (a game day in 2.4 minutes, GDD).
@@ -59,10 +59,10 @@ impl GameState {
         }
     }
 
-    /// Submit a player command (the only way the UI changes the game).
-    #[allow(dead_code)] // used by the UI-1 panels
-    pub fn submit(&mut self, cmd: PlayerCommand) {
-        let _ = self.engine.submit(cmd);
+    /// Submit a player command (the only way the UI changes the game). Returns the outcome
+    /// so the UI can show why a command was refused.
+    pub fn submit(&mut self, cmd: PlayerCommand) -> CommandOutcome {
+        self.engine.submit(cmd)
     }
 }
 

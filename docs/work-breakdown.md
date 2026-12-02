@@ -75,6 +75,8 @@ Each feature owns its `World` field. Cross-feature writes are allowed only here:
 | `Room.closed_until` | HOU-1, EVT-1 | direct |
 | System condition | HOU-1; OPS-1 after a maintenance task; EVT-1 | direct, clamp 0–100 |
 | Goodwill, municipality, complaints | RUL-1; EVT-1; DEM-2 (noisy guests) | direct / `Complaint` push |
+| `rules.nachtregister_gaps` +1 | DEM-2 at the 23:00 fallback check-in (OPS-1 for a check-in done without the register) | `RulesState::record_nachtregister_gap()` once RUL-1 adds it; direct until then |
+| `demand.channels[].listed = false` | RUL-1 (delisting without a registration number) | direct |
 | `events.demand_mods` | EVT-1 | DEM-1 reads it |
 | Narration requests | Anyone | `world.request_narration(..)` |
 

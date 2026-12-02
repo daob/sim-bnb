@@ -2,7 +2,7 @@
 //! GDD: "Demand and booking model", "Guests, satisfaction and reviews" (archetypes,
 //! attraction wishlists, pre-arrival messaging, warn about big attractions).
 
-use crate::ids::{BookingId, GuestId, RequestId, RoomId};
+use crate::ids::{BookingId, GuestId, NarrationId, RequestId, RoomId};
 use crate::money::Cents;
 use crate::time::{Day, Tick};
 use serde::{Deserialize, Serialize};
@@ -249,7 +249,7 @@ pub enum BookingStatus {
 }
 
 /// What a pre-arrival message is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum MessageTopic {
     /// Where to park.
     Parking,
@@ -281,6 +281,65 @@ pub struct GuestMessage {
     pub topic: MessageTopic,
     /// How and when it was answered.
     pub reply: Option<(ReplyStyle, Tick)>,
+    /// Narration request for the message text.
+    #[serde(default)]
+    pub narration: Option<NarrationId>,
+}
+
+impl MessageTopic {
+    /// All topics, in [`DemandTuning::message_topic_weights`] order.
+    pub const ALL: [MessageTopic; 5] = [
+        MessageTopic::Parking,
+        MessageTopic::LateArrival,
+        MessageTopic::Diet,
+        MessageTopic::Plans,
+        MessageTopic::SmallTalk,
+    ];
+}
+
+/// A scheduled step in a booking's life (DEM-2). Variants are in the order they happen on
+/// one tick, so the agenda runs an arrival before the fallback check-in at the same tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum LifecycleStep {
+    /// Roll the guest's cancellation (the draw was fixed at booking time).
+    CancelCheck,
+    /// A pre-arrival message arrives.
+    Message(MessageTopic),
+    /// 00:00 on arrival day: no-show roll, then `ArrivalDue`.
+    ArrivalDay,
+    /// 23:00 on arrival day: check in a guest still `Confirmed` (adds `CheckInWait`).
+    FallbackCheckIn,
+    /// 00:00 on departure day: `DepartureDue`.
+    DepartureDay,
+    /// 11:00 on departure day: `CheckedIn` → `CheckedOut`.
+    CheckOut,
+}
+
+/// Draws and progress DEM-2 keeps for a live booking (removed when the booking ends).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookingPlan {
+    /// Uniform draw fixed at booking time; the guest cancels if it is below the effective
+    /// cancel rate (policy rate × reply multiplier) at the cancel check.
+    pub cancel_u: f64,
+    /// Uniform draw fixed at booking time; a no-show if below the no-show rate.
+    pub no_show_u: f64,
+    /// Checked in by the 23:00 fallback (adds `CheckInWait`); `None` until checked in.
+    pub fallback: Option<bool>,
+    /// Check-in notes (reply effects, ticket outcome) were added to the open stay.
+    pub notes_done: bool,
+}
+
+impl BookingPlan {
+    /// A plan that never cancels, never no-shows and sends no messages (bookings that did
+    /// not come through the inbox).
+    pub fn inert() -> Self {
+        BookingPlan {
+            cancel_u: 1.0,
+            no_show_u: 1.0,
+            fallback: None,
+            notes_done: false,
+        }
+    }
 }
 
 /// A confirmed booking.
@@ -326,6 +385,14 @@ impl Booking {
     /// True if the guest sleeps in the house on the night starting `day`.
     pub fn covers_night(&self, day: Day) -> bool {
         day >= self.arrival && day < self.departure()
+    }
+    /// True if the booking holds a bed on the night of `day`: it covers the night and is
+    /// `Confirmed` or `CheckedIn` (see [`DemandState::in_house_on`]).
+    pub fn holds_night(&self, day: Day) -> bool {
+        matches!(
+            self.status,
+            BookingStatus::Confirmed | BookingStatus::CheckedIn
+        ) && self.covers_night(day)
     }
     /// Price of the night starting `day`, if the booking covers it.
     pub fn price_on(&self, day: Day) -> Option<Cents> {
@@ -399,6 +466,24 @@ pub struct DemandState {
     pub card_on_file: bool,
     /// Listing says "cat in the house".
     pub cat_disclosed: bool,
+    /// Lifecycle plans of live bookings (DEM-2).
+    #[serde(default)]
+    pub plans: BTreeMap<BookingId, BookingPlan>,
+    /// Scheduled lifecycle steps, run in (tick, booking, step) order.
+    #[serde(default)]
+    pub agenda: BTreeSet<(Tick, BookingId, LifecycleStep)>,
+    /// Bookings due today and not yet checked in.
+    #[serde(default)]
+    pub arriving: BTreeSet<BookingId>,
+    /// Checked-in bookings whose check-in notes wait for the stay record to open.
+    #[serde(default)]
+    pub notes_due: BTreeSet<BookingId>,
+    /// Reviewed bookings already rolled for a repeat visit.
+    #[serde(default)]
+    pub repeat_rolled: BTreeSet<BookingId>,
+    /// Repeat visits to come: (day the guest asks, earlier guest).
+    #[serde(default)]
+    pub repeat_due: BTreeSet<(Day, GuestId)>,
 }
 
 impl Default for DemandState {
@@ -416,19 +501,28 @@ impl Default for DemandState {
             channel_manager: false,
             card_on_file: false,
             cat_disclosed: false,
+            plans: BTreeMap::new(),
+            agenda: BTreeSet::new(),
+            arriving: BTreeSet::new(),
+            notes_due: BTreeSet::new(),
+            repeat_rolled: BTreeSet::new(),
+            repeat_due: BTreeSet::new(),
         }
     }
 }
 
 impl DemandState {
-    /// Bookings that have a guest sleeping in the house on the night of `day`.
+    /// The one shared definition of "guests in the house on the night of `day`": bookings
+    /// that cover the night and are `CheckedIn`, or still `Confirmed` (arriving that day,
+    /// or arriving later when `day` is in the future). Cancelled, no-show, host-cancelled
+    /// and checked-out bookings never count. DEM-2 resolves every `Confirmed` booking by
+    /// 23:00 on its arrival day (no-show or check-in), so for today and earlier a counted
+    /// `Confirmed` booking is always one arriving that day. Use this (or [`Self::guests_on`])
+    /// for the guest cap, household privacy, event conditions and anything else that asks
+    /// who is staying; use `status == CheckedIn` only for things that need the guest to be
+    /// physically present now (revenue, wear).
     pub fn in_house_on(&self, day: Day) -> impl Iterator<Item = &Booking> {
-        self.bookings.values().filter(move |b| {
-            matches!(
-                b.status,
-                BookingStatus::Confirmed | BookingStatus::CheckedIn
-            ) && b.covers_night(day)
-        })
+        self.bookings.values().filter(move |b| b.holds_night(day))
     }
     /// Total guests sleeping in the house on the night of `day` (for the 4-guest cap).
     pub fn guests_on(&self, day: Day) -> u32 {
@@ -560,6 +654,37 @@ pub enum DemandEvent {
         /// The booking that has to be moved or cancelled.
         booking: BookingId,
     },
+    /// A booking moved to another room (closed room or double booking).
+    BookingMoved {
+        /// Booking.
+        booking: BookingId,
+        /// Old room.
+        from: RoomId,
+        /// New room.
+        to: RoomId,
+    },
+    /// The host had to cancel a booking.
+    HostCancelled {
+        /// Booking.
+        booking: BookingId,
+        /// Reason key (`"room_closed"`, `"double_booking"`).
+        reason: String,
+    },
+    /// DEM-2 checked a guest in at 23:00 because nobody did it earlier.
+    LateCheckIn(BookingId),
+    /// A guest checked out (11:00 on departure day, or early because the room closed).
+    CheckedOut(BookingId),
+    /// Host minutes spent on a message reply or ticket tip (OPS-1 logs them as admin work).
+    HostMessageWork {
+        /// Booking.
+        booking: BookingId,
+        /// Minutes.
+        minutes: u32,
+    },
+    /// A noisy guest drew a neighbour complaint.
+    NoiseComplaint(BookingId),
+    /// A guest missed a ticketed attraction.
+    MissedAttraction(BookingId),
 }
 
 /// Per-archetype generation table row.
@@ -654,6 +779,66 @@ pub struct DemandTuning {
     pub website_visibility_max: f64,
     /// Longest range one block/unblock command may cover (sanity guard).
     pub max_block_nights: u32,
+    /// Hour of the 23:00 fallback check-in on arrival day.
+    pub fallback_checkin_hour: u32,
+    /// Hour of check-out on departure day (11:00).
+    pub checkout_hour: u32,
+    /// Start of the arrival window (15:00); cancellations and messages come before it.
+    pub arrival_window_hour: u32,
+    /// Stay incident for a guest checked in only by the fallback (`CheckInWait`). The GDD
+    /// gives incidents −0.5 … −3; this is a placeholder inside that range.
+    pub checkin_wait_delta: f64,
+    /// Most pre-arrival messages per guest (GDD: 0–4 by chattiness).
+    pub max_messages: u32,
+    /// Topic weights in [`MessageTopic::ALL`] order (Diet only for diet/allergy guests).
+    /// Not in the GDD.
+    pub message_topic_weights: [f64; 5],
+    /// A personal reply within this many hours counts as personal (12).
+    pub reply_personal_hours: u32,
+    /// A reply later than this, or no reply by then, counts as slow (24).
+    pub reply_slow_hours: u32,
+    /// Cancel-rate multiplier for personal, saved and slow replies (×0.6, ×0.8, ×1.3).
+    pub reply_cancel_mult: [f64; 3],
+    /// Host stay note at check-in for personal, saved and slow replies (+0.3, +0.1, −0.3).
+    pub reply_host_delta: [f64; 3],
+    /// Minutes for a personal reply (5–10).
+    pub reply_minutes_personal: (u32, u32),
+    /// Minutes for a saved reply (2).
+    pub reply_minutes_saved: u32,
+    /// Completed stays before saved replies unlock (20).
+    pub saved_replies_after_stays: u32,
+    /// Attractions whose tickets must be booked ahead in peak season.
+    pub ticket_attractions: Vec<Attraction>,
+    /// Minutes for a ticket tip (2).
+    pub ticket_warning_minutes: u32,
+    /// A tip this many days or more before arrival counts as early (4 weeks).
+    pub ticket_early_days: u32,
+    /// Miss-out chance: warned early, warned late, not warned in peak, not warned off-peak
+    /// (5%, 25%, 50%, 15%).
+    pub ticket_miss: [f64; 4],
+    /// Delight for an early tip when the guest gets in (+0.2 "thoughtful host").
+    pub ticket_tip_delta: f64,
+    /// Incident when an unwarned guest misses out (−0.5).
+    pub missed_attraction_delta: f64,
+    /// Peak ticket season, (month, day) first and last day inclusive (Keukenhof season,
+    /// summer, Christmas holidays). Windows may wrap over the new year.
+    pub ticket_peak_windows: Vec<((u32, u32), (u32, u32))>,
+    /// Score from which a guest may come back (9).
+    pub repeat_min_score: f64,
+    /// Chance such a guest rebooks (15%).
+    pub repeat_chance: f64,
+    /// The repeat request comes within this many days (18 months).
+    pub repeat_within_days: u32,
+    /// Own-website visibility per guest scoring 9+ (+0.01).
+    pub repeat_website_bonus: f64,
+    /// Guests with a noise trait at or above this can draw complaints. Not in the GDD.
+    pub noise_complaint_threshold: f64,
+    /// Nightly complaint chance per unit of noise trait. Not in the GDD.
+    pub noise_complaint_chance: f64,
+    /// Event-goers on an event night multiply the chance by this ("return at 1 a.m.").
+    pub noise_event_goer_mult: f64,
+    /// Neighbour goodwill lost per noise complaint. Not in the GDD.
+    pub noise_goodwill_loss: f64,
 }
 
 impl Default for DemandTuning {
@@ -775,6 +960,38 @@ impl Default for DemandTuning {
             website_max_level: 5,
             website_visibility_max: 0.6,
             max_block_nights: 366,
+            fallback_checkin_hour: 23,
+            checkout_hour: 11,
+            arrival_window_hour: 15,
+            checkin_wait_delta: -1.0,
+            max_messages: 4,
+            message_topic_weights: [1.0, 1.0, 1.0, 2.0, 1.5],
+            reply_personal_hours: 12,
+            reply_slow_hours: 24,
+            reply_cancel_mult: [0.6, 0.8, 1.3],
+            reply_host_delta: [0.3, 0.1, -0.3],
+            reply_minutes_personal: (5, 10),
+            reply_minutes_saved: 2,
+            saved_replies_after_stays: 20,
+            ticket_attractions: vec![
+                Attraction::VanGogh,
+                Attraction::AnneFrank,
+                Attraction::Keukenhof,
+            ],
+            ticket_warning_minutes: 2,
+            ticket_early_days: 28,
+            ticket_miss: [0.05, 0.25, 0.50, 0.15],
+            ticket_tip_delta: 0.2,
+            missed_attraction_delta: -0.5,
+            ticket_peak_windows: vec![((3, 15), (5, 15)), ((7, 1), (8, 31)), ((12, 20), (1, 6))],
+            repeat_min_score: 9.0,
+            repeat_chance: 0.15,
+            repeat_within_days: 548,
+            repeat_website_bonus: 0.01,
+            noise_complaint_threshold: 0.8,
+            noise_complaint_chance: 0.05,
+            noise_event_goer_mult: 2.0,
+            noise_goodwill_loss: 3.0,
         }
     }
 }

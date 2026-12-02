@@ -73,14 +73,6 @@ pub fn listed_visibilities(
         .collect()
 }
 
-/// Product of the event modifiers active on `today` (a modifier lasts through its last day).
-pub fn mods_factor(mods: &[(f64, Day)], today: Day) -> f64 {
-    mods.iter()
-        .filter(|(_, last)| today <= *last)
-        .map(|(m, _)| if m.is_finite() { m.max(0.0) } else { 1.0 })
-        .product()
-}
-
 /// The night part of Λ: S_month · W_weekday · E_event for the night starting `night`.
 pub fn night_mult(world: &World, t: &DemandTuning, night: Day) -> f64 {
     let date = world.clock.date_of(night);
@@ -96,10 +88,15 @@ pub fn day_factor(world: &World, t: &DemandTuning, today: Day) -> f64 {
             .into_iter()
             .map(|(_, v)| v),
     );
-    t.base_rate
-        * v
-        * rating_factor(world.stay.rating, t)
-        * mods_factor(&world.events.demand_mods, today)
+    t.base_rate * v * rating_factor(world.stay.rating, t) * events_factor(world, today)
+}
+
+/// The event-deck demand modifiers active on `today`, from the shared
+/// `EventsState::demand_mult` (EVT-1 only pushes finite, positive multipliers; a
+/// non-finite product falls back to 1 so Λ stays finite).
+fn events_factor(world: &World, today: Day) -> f64 {
+    let m = world.events.demand_mult(today);
+    if m.is_finite() { m.max(0.0) } else { 1.0 }
 }
 
 /// Λ for one open, bookable room: expected requests generated on `today` whose first

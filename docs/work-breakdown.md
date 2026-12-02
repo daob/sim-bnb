@@ -50,7 +50,7 @@ flowchart LR
 
 | Wave | Tickets (parallel within a wave) | Goal |
 |---|---|---|
-| 1 | CAL-1, HOU-1, HHD-1, DEM-1, RUL-2, EVT-1, NAR-1 | Each subsystem works on its own, with unit tests |
+| 1 | CAL-1, HOU-1, HHD-1, DEM-1, RUL-2, EVT-1, NAR-1 (+ CLN-1 cleanup) | Each subsystem works on its own, with unit tests |
 | 2 | DEM-2, OPS-1, STY-1, RUL-1, UI-1, NAR-2 | The core loop: a guest books, stays, is served, scores, pays |
 | 3 | PRG-1, BOT-1, UI-2, UI-3, SAV-1 | Playable first slice with goals, bots, saves |
 | 4 | BAL-1 | Hit the GDD balance targets |
@@ -150,6 +150,8 @@ Everything else: emit an event or add a helper on the owning state type, and say
   shared bathroom (3 counted) fits, a third room does not. With monthly maintenance, boiler
   failures ≈ 1 per 3 years over 200 seeds; without ≈ 1 per year (±30%). Property test:
   condition always in 0–100.
+- **As built:** system wear rates are 0.15–0.2 condition per day (`HouseTuning::systems`;
+  boiler and heating 0.2), tuned to hit the boiler failure targets above.
 
 ### HHD-1: Household, needs and host stress
 
@@ -237,6 +239,10 @@ Everything else: emit an event or add a helper on the owning state type, and say
 - **Acceptance:** 5–7 notable events per game month on Normal over 100 seeds (report); never two
   decision cards on one day; cooldowns respected (property test); every card in the RON file
   parses and every option's effects apply without panic (test that applies all).
+- **As built:** `Effect::StayDelta` is now `StayDelta(f64, FactTag)` (the tag goes on the stay
+  note), and `Effect::Fine(Cents)` was added (posted to `Account::Fines`, scaled by the
+  difficulty's fine multiplier, always a cost). Since CLN-1, `Effect::Harmony` also shifts the
+  members' recovering needs so it lasts weeks instead of fading in days.
 
 ### NAR-1: Narrator templates and validator
 
@@ -253,6 +259,19 @@ Everything else: emit an event or add a helper on the owning state type, and say
     a test asserts the validator accepts the good and rejects the bad ones.
 - **Acceptance:** all fixtures classified correctly; every `NarrationCard` variant renders a
   non-empty template that itself passes the validator (test over all variants and tags).
+
+### CLN-1: Wave-1 cleanup
+
+- **Crate:** `sim-events`, `sim-runner` (`bots.rs`), shared helpers in `sim-core` (`math.rs`,
+  `world.rs`), call sites in `sim-calendar`, `sim-house`, `sim-household`.
+- **Depends on:** all of wave 1.
+- **Scope:** EVT-1 harmony effects act through the needs (`HouseholdState::adjust_need`) so
+  HHD-1's nightly pull does not erase them; `Effect::Fine` always posts as a cost; the starter
+  bot furnishes its room (bed, linen, decor) so it gets bookings; one shared
+  `sim_core::math::clamp_finite` and `World::can_afford` replace local copies in the crates
+  above. Copies left in `sim-demand` (`rate::clamp_rating`, `wtp`) for DEM-2 to switch.
+- **Acceptance:** an event's harmony effect is still about half its size after two weeks
+  (engine test); the starter bot books guests in a 120-day run.
 
 ---
 
@@ -271,6 +290,12 @@ Everything else: emit an event or add a helper on the owning state type, and say
   guest-noise complaints to goodwill.
 - **Acceptance:** cancel rates within ±2 points of the policy table over 10k bookings; a guest
   warned 4+ weeks before arrival misses out 5% of the time; replay test still passes.
+- **Follow-ups from wave 1 (assigned here):** the 23:00 fallback check-in (until it lands no
+  booking ever becomes `CheckedIn`, so there is no revenue or stay); one shared "guest in the
+  house tonight" definition used by every crate; decide what happens to bookings in a room
+  that gets closed (`closed_until`); deduplicate the `events.demand_mods` multiplier
+  (`EventsState::demand_mult` vs DEM-1's own fold in `rate.rs`); switch `sim-demand`'s local
+  float clamps to `sim_core::math::clamp_finite`.
 
 ### OPS-1: Task board and paid help
 
@@ -315,6 +340,9 @@ Everything else: emit an event or add a helper on the owning state type, and say
 - **Acceptance:** a clean player sees ~1 inspection per 4–5 years over 500 seeds; a careless one
   several a year; paid stays without a permit are flagged; permit withdrawal on the third serious
   violation (test).
+- **Follow-ups from wave 1 (assigned here):** honour `events.inspection_due` (EVT-1's
+  `Effect::Inspection` sets it; nothing reads it yet); late-cancellation payouts indexed by the
+  booking's policy; fines (`Account::Fines`) are not deductible in RUL-2's income tax.
 
 ### UI-1: Management panels
 
@@ -363,6 +391,8 @@ Everything else: emit an event or add a helper on the owning state type, and say
   `--report` that prints the GDD targets table with actual values over N seeds; nightly/workflow
   dispatch job uploading the CSV.
 - **Acceptance:** 1,000 seeds × 5 bots × 1 year finishes in under 10 minutes in CI.
+- **Note:** the starter bot already furnishes its room (done in CLN-1); new bots must furnish
+  a bed too, or the room is never bookable.
 
 ### UI-2: Decision cards, reviews, family and tasks
 

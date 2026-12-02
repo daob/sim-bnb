@@ -286,9 +286,9 @@ impl HouseholdState {
     }
 }
 
-/// Clamp to 0–100; NaN becomes 0 so state stays finite.
+/// Clamp to 0–100; NaN or infinity becomes 0 so state stays finite.
 pub fn clamp_0_100(x: f64) -> f64 {
-    if x.is_nan() { 0.0 } else { x.clamp(0.0, 100.0) }
+    crate::math::clamp_finite(x, 0.0, 100.0, 0.0)
 }
 
 /// Harmony band lower bound for a harmony value: 70, 40, 25, 10 or 0

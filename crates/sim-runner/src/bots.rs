@@ -2,7 +2,7 @@
 
 use crate::Bot;
 use sim_core::domain::guests::{Channel, DemandCommand};
-use sim_core::domain::house::{HouseCommand, RoomRole};
+use sim_core::domain::house::{FurnishItem, HouseCommand, RoomRole, Tier};
 use sim_core::money::Cents;
 use sim_core::{PlayerCommand, World};
 
@@ -19,8 +19,12 @@ impl Bot for IdleBot {
     }
 }
 
-/// Converts the attic on day 0, prices it at €105/€125, lists on platform A, and accepts
-/// every request.
+/// What the starter bot buys for its guest room, all at `Tier::Good` (€3,230 in all).
+const STARTER_FURNISHING: [FurnishItem; 3] =
+    [FurnishItem::Bed, FurnishItem::Linen, FurnishItem::Decor];
+
+/// Converts the attic on day 0, furnishes it (good bed, linen and decor), prices it at
+/// €105/€125, lists on platform A, and accepts every request.
 #[derive(Debug, Default)]
 pub struct StarterBot {
     set_up: bool,
@@ -39,6 +43,14 @@ impl Bot for StarterBot {
                     room: attic.id,
                     role: RoomRole::Guest,
                 }));
+                // A guest room needs a bed to be bookable (`Room::bookable_on`).
+                for item in STARTER_FURNISHING {
+                    cmds.push(PlayerCommand::House(HouseCommand::Furnish {
+                        room: attic.id,
+                        item,
+                        tier: Tier::Good,
+                    }));
+                }
                 cmds.push(PlayerCommand::Demand(DemandCommand::SetPrice {
                     room: attic.id,
                     nightly: Cents::euros(105),

@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --profile minimal --component rustfmt
+      - run: cargo fmt --all --check
+
+  test:
+    name: test (simulation crates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: sim
+      - name: Tests
+        run: cargo test --workspace --exclude game --locked
+      - name: Docs build without warnings
+        run: cargo doc --workspace --exclude game --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Headless determinism check (same seed twice gives the same hash)
+        run: |
+          cargo build -p sim-runner --release --locked
+          a=$(./target/release/simbnb-headless --hash --bot starter --days 365 --seeds 1..=3)
+          b=$(./target/release/simbnb-headless --hash --bot starter --days 365 --seeds 1..=3)
+          echo "$a"
+          test "$a" = "$b"
+
+  clippy:
+    name: clippy (all crates, -D warnings)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bevy system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: clippy
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  wasm:
+    name: wasm build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --profile minimal --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: wasm
+      - name: Find the wasm-bindgen version in Cargo.lock
+        id: wbg
+        run: echo "version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wbg.outputs.version }}
+      - name: Build game for wasm32
+        run: cargo build -p game --target wasm32-unknown-unknown --profile wasm-release --locked
+      - name: Bundle web page
+        run: |
+          mkdir -p dist
+          wasm-bindgen --target web --no-typescript --out-dir dist --out-name game \
+            target/wasm32-unknown-unknown/wasm-release/game.wasm
+          cp web/* dist/
+          ls -la dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-pages:
+    name: deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [fmt, test, clippy, wasm]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        # Pages must be enabled with source "GitHub Actions" (repo Settings → Pages).
+        continue-on-error: true

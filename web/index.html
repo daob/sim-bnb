@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimBnB</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1d1f24; color: #ddd; font-family: system-ui, sans-serif; }
+    #simbnb { width: 100%; height: 100%; display: block; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <div id="loading">Loading SimBnB…</div>
+  <canvas id="simbnb"></canvas>
+  <script type="module">
+    import init from './game.js';
+    init().catch((e) => {
+      // Bevy uses an exception for control flow on wasm; ignore that one.
+      if (!String(e).includes("Using exceptions for control flow")) console.error(e);
+    }).finally(() => document.getElementById('loading')?.remove());
+  </script>
+</body>
+</html>

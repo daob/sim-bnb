@@ -1,0 +1,5 @@
+// Tuning overrides on top of the GDD defaults in sim-core (`Tuning::default()`).
+// Leave a section out to keep its defaults. Example:
+// (demand: (base_rate: 1.2, ...)) needs every field of that section; prefer editing
+// defaults in code until the balance pass (ticket BAL-1) moves numbers here.
+()

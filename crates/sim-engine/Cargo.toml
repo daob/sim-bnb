@@ -1,0 +1,28 @@
+[package]
+name = "sim-engine"
+description = "SimBnB engine: runs the subsystems in a fixed order, applies and logs commands, replays games."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim-core.workspace = true
+sim-content.workspace = true
+sim-calendar.workspace = true
+sim-demand.workspace = true
+sim-house.workspace = true
+sim-household.workspace = true
+sim-ops.workspace = true
+sim-stay.workspace = true
+sim-rules.workspace = true
+sim-events.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+// Event deck. One entry per card; see sim_core::domain::events::EventCard.
+// Ticket EVT-1 writes the first twenty cards.
+[
+    (
+        key: "boiler_hiccup",
+        deck: House,
+        bad: true,
+        weight: 1.0,
+        season_mult: (1.5, 1.0, 0.7, 1.0),
+        cooldown_days: 30,
+        conditions: [GuestsInHouse],
+        options: [
+            (label: "call_plumber", effects: [Cash((-15000)), System(Boiler, 20.0)], risk: None),
+            (label: "fix_it_yourself", effects: [Stress(5.0)], risk: Some((p: 0.3, effects: [StayDelta(-1.0)]))),
+        ],
+    ),
+]

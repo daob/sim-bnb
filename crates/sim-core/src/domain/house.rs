@@ -31,6 +31,18 @@ pub enum Tier {
     Premium,
 }
 
+impl RoomRole {
+    /// Share of the room's area that counts toward the B&B floor-area budget
+    /// (GDD "Setting": guest rooms fully, shared spaces half, family and storage zero).
+    pub fn area_weight(self, tuning: &HouseTuning) -> f64 {
+        match self {
+            RoomRole::Guest => tuning.guest_area_weight,
+            RoomRole::Shared => tuning.shared_area_weight,
+            RoomRole::Family | RoomRole::Storage => 0.0,
+        }
+    }
+}
+
 impl Tier {
     /// Numeric tier 0–2 used in the quality formula.
     pub fn level(self) -> u8 {
@@ -89,6 +101,26 @@ impl Room {
             + if self.area_m2 >= 14.0 { 0.05 } else { 0.0 }
             + if self.desk || self.ac { 0.05 } else { 0.0 };
         q.min(1.3)
+    }
+
+    /// Floor area including an en-suite shower room (`en_suite_area_m2` extra when present).
+    pub fn gross_area_m2(&self, tuning: &HouseTuning) -> f64 {
+        self.area_m2
+            + if self.en_suite {
+                tuning.en_suite_area_m2
+            } else {
+                0.0
+            }
+    }
+
+    /// Area this room would count toward the B&B budget in `role` (GDD "Setting").
+    pub fn counted_area_as(&self, role: RoomRole, tuning: &HouseTuning) -> f64 {
+        self.gross_area_m2(tuning) * role.area_weight(tuning)
+    }
+
+    /// Area this room counts toward the B&B budget in its current role.
+    pub fn counted_area(&self, tuning: &HouseTuning) -> f64 {
+        self.counted_area_as(self.role, tuning)
     }
 
     /// True if the room can take guests on `day` (guest role, furnished with a bed, not closed).
@@ -225,6 +257,25 @@ impl HouseState {
     pub fn room_mut(&mut self, id: RoomId) -> Option<&mut Room> {
         self.rooms.iter_mut().find(|r| r.id == id)
     }
+    /// B&B floor area in use: guest rooms count fully (plus en-suite area), shared spaces
+    /// half, family and storage zero (GDD "Setting: the Diemen house").
+    pub fn area_used(&self, tuning: &HouseTuning) -> f64 {
+        self.rooms.iter().map(|r| r.counted_area(tuning)).sum()
+    }
+    /// B&B area cap: `min(area_cap_share × total, area_cap_max_m2)`; 37.2 m² for 124 m².
+    pub fn area_cap(&self, tuning: &HouseTuning) -> f64 {
+        (tuning.area_cap_share * self.total_area_m2).min(tuning.area_cap_max_m2)
+    }
+    /// True if the house owns this upgrade (house-wide, or on at least one room).
+    pub fn has_upgrade(&self, upgrade: Upgrade) -> bool {
+        self.upgrades.contains(&upgrade)
+    }
+    /// True if the system is currently broken.
+    pub fn is_broken(&self, system: HouseSystem) -> bool {
+        self.systems
+            .get(&system)
+            .is_some_and(|s| s.broken_since.is_some())
+    }
     /// Guest rooms.
     pub fn guest_rooms(&self) -> impl Iterator<Item = &Room> {
         self.rooms.iter().filter(|r| r.role == RoomRole::Guest)
@@ -297,6 +348,17 @@ pub enum HouseEvent {
     },
     /// The area cap blocks a build.
     AreaCapExceeded,
+    /// A furnishing item was bought.
+    Furnished {
+        /// Room (None for the house-wide breakfast set-up).
+        room: Option<RoomId>,
+        /// Item.
+        item: FurnishItem,
+        /// Tier.
+        tier: Tier,
+    },
+    /// A system was maintained (condition restored).
+    SystemMaintained(HouseSystem),
 }
 
 /// Per-system tuning row.
@@ -312,6 +374,9 @@ pub struct SystemSpec {
     pub repair_cost: Cents,
     /// Replace cost.
     pub replace_cost: Cents,
+    /// Cost of one maintenance visit ("small cost"; not in the GDD table).
+    #[serde(default)]
+    pub maintain_cost: Cents,
 }
 
 /// House tuning.
@@ -330,29 +395,104 @@ pub struct HouseTuning {
     pub upgrade_costs: Vec<(Upgrade, Cents)>,
     /// Area an en-suite adds to a room.
     pub en_suite_area_m2: f64,
+    /// Area weight of a guest room (1.0).
+    pub guest_area_weight: f64,
+    /// Area weight of a shared space (0.5).
+    pub shared_area_weight: f64,
+    /// Condition after a repair (60; not in the GDD).
+    pub repair_condition: f64,
+    /// Condition after a replacement (100).
+    pub replace_condition: f64,
+    /// Condition after maintenance (100).
+    pub maintain_condition: f64,
+    /// When condition first drops below this, a `SystemWorn` warning is emitted (30).
+    pub worn_threshold: f64,
+    /// Failure-odds slope k in `p0 · (1 + k (1 − c/100)²)` (3).
+    pub fail_slope: f64,
+    /// A plumbing leak closes a guest room for this many days, inclusive range (1–3).
+    pub leak_closed_days: (u32, u32),
+    /// Bed condition lost per occupied night (−1 per 10 nights = 0.1).
+    pub bed_wear_per_night: f64,
+    /// Cleanliness lost per occupied night by a perfectly tidy guest (0.5; not in the GDD).
+    pub cleanliness_decay_base: f64,
+    /// Extra cleanliness lost per night, scaled by `1 − tidiness` (1.0; not in the GDD).
+    pub cleanliness_decay_untidy: f64,
+    /// Stay-note delta for cold showers while the boiler is broken (−1.5).
+    pub cold_shower_delta: f64,
+    /// Stay-note delta for weak Wi-Fi (high floor without mesh, or Wi-Fi broken) (−0.5).
+    pub weak_wifi_delta: f64,
+    /// Stay-note delta for business guests while the Wi-Fi is broken (GDD: −2).
+    pub wifi_down_business_delta: f64,
+    /// Stay-note delta for a guest whose room is closed by a leak (−2).
+    pub leak_delta: f64,
+    /// Floors at or above this have weak Wi-Fi without mesh (2 = attic).
+    pub weak_wifi_floor: u8,
+}
+
+impl HouseTuning {
+    /// Tuning row for a system, if present.
+    pub fn system(&self, system: HouseSystem) -> Option<&SystemSpec> {
+        self.systems.iter().find(|s| s.system == system)
+    }
+    /// Cost of a furnishing item at a tier.
+    pub fn furnish_cost(&self, item: FurnishItem, tier: Tier) -> Option<Cents> {
+        self.furnish_costs
+            .iter()
+            .find(|(i, _)| *i == item)
+            .map(|(_, c)| c[tier.level() as usize])
+    }
+    /// Cost of an upgrade.
+    pub fn upgrade_cost(&self, upgrade: Upgrade) -> Option<Cents> {
+        self.upgrade_costs
+            .iter()
+            .find(|(u, _)| *u == upgrade)
+            .map(|(_, c)| *c)
+    }
+    /// Daily failure odds `p0 · (1 + k · (1 − c/100)²)` (GDD "House systems", k = 3).
+    pub fn p_fail(&self, system: HouseSystem, condition: f64) -> f64 {
+        let Some(spec) = self.system(system) else {
+            return 0.0;
+        };
+        let x = 1.0 - condition.clamp(0.0, 100.0) / 100.0;
+        spec.p0 * (1.0 + self.fail_slope * x * x)
+    }
+}
+
+impl Upgrade {
+    /// True for upgrades bought for one room (they set a flag on [`Room`]).
+    pub fn is_per_room(self) -> bool {
+        matches!(
+            self,
+            Upgrade::EnSuite | Upgrade::Soundproofing | Upgrade::AirConditioning | Upgrade::Desk
+        )
+    }
 }
 
 impl Default for HouseTuning {
     fn default() -> Self {
         use HouseSystem::*;
-        let s = |system, p0, wear_per_day, repair: i64, replace: i64| SystemSpec {
+        let s = |system, p0, wear_per_day, repair: i64, replace: i64, maintain: i64| SystemSpec {
             system,
             p0,
             wear_per_day,
             repair_cost: Cents::euros(repair),
             replace_cost: Cents::euros(replace),
+            maintain_cost: Cents::euros(maintain),
         };
         let e = Cents::euros;
         HouseTuning {
             area_cap_share: 0.30,
             area_cap_max_m2: 50.0,
             systems: vec![
-                s(Boiler, 0.0008, 0.06, 350, 2800),
-                s(Wifi, 0.002, 0.05, 60, 250),
-                s(Plumbing, 0.0005, 0.04, 250, 1500),
-                s(Heating, 0.0006, 0.05, 300, 2500),
-                s(Insulation, 0.0, 0.0, 0, 1800),
-                s(SmokeDetectors, 0.001, 0.05, 20, 140),
+                // Wear rates and maintenance costs are not in the GDD. A boiler wear of
+                // 0.2/day gives the GDD's "one failure in three years with monthly
+                // maintenance, about one a year without" (sim-house acceptance tests).
+                s(Boiler, 0.0008, 0.2, 350, 2800, 90),
+                s(Wifi, 0.002, 0.15, 60, 250, 0),
+                s(Plumbing, 0.0005, 0.15, 250, 1500, 60),
+                s(Heating, 0.0006, 0.2, 300, 2500, 80),
+                s(Insulation, 0.0, 0.0, 0, 1800, 0),
+                s(SmokeDetectors, 0.001, 0.15, 20, 140, 10),
             ],
             furnish_costs: vec![
                 (FurnishItem::Bed, [e(600), e(1400), e(2600)]),
@@ -377,6 +517,22 @@ impl Default for HouseTuning {
                 (Upgrade::TeenRoomMakeover, e(1500)),
             ],
             en_suite_area_m2: 4.0,
+            guest_area_weight: 1.0,
+            shared_area_weight: 0.5,
+            repair_condition: 60.0,
+            replace_condition: 100.0,
+            maintain_condition: 100.0,
+            worn_threshold: 30.0,
+            fail_slope: 3.0,
+            leak_closed_days: (1, 3),
+            bed_wear_per_night: 0.1,
+            cleanliness_decay_base: 0.5,
+            cleanliness_decay_untidy: 1.0,
+            cold_shower_delta: -1.5,
+            weak_wifi_delta: -0.5,
+            wifi_down_business_delta: -2.0,
+            leak_delta: -2.0,
+            weak_wifi_floor: 2,
         }
     }
 }
@@ -420,5 +576,55 @@ mod tests {
         a.en_suite = true;
         a.desk = true;
         assert!((a.quality() - 1.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn area_cap_for_diemen_is_37_2() {
+        let t = HouseTuning::default();
+        let h = HouseState {
+            total_area_m2: 124.0,
+            ..HouseState::default()
+        };
+        assert!((h.area_cap(&t) - 37.2).abs() < 1e-9);
+        let big = HouseState {
+            total_area_m2: 400.0,
+            ..HouseState::default()
+        };
+        assert!((big.area_cap(&t) - 50.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn counted_area_by_role_and_en_suite() {
+        let t = HouseTuning::default();
+        let mut r = room(15.0);
+        assert!((r.counted_area(&t) - 15.0).abs() < 1e-9);
+        r.en_suite = true;
+        assert!((r.counted_area(&t) - 19.0).abs() < 1e-9);
+        r.en_suite = false;
+        r.role = RoomRole::Shared;
+        assert!((r.counted_area(&t) - 7.5).abs() < 1e-9);
+        r.role = RoomRole::Family;
+        assert_eq!(r.counted_area(&t), 0.0);
+        r.role = RoomRole::Storage;
+        assert_eq!(r.counted_area(&t), 0.0);
+    }
+
+    #[test]
+    fn p_fail_formula() {
+        let t = HouseTuning::default();
+        assert!((t.p_fail(HouseSystem::Boiler, 100.0) - 0.0008).abs() < 1e-12);
+        assert!((t.p_fail(HouseSystem::Boiler, 0.0) - 0.0032).abs() < 1e-12);
+        assert!((t.p_fail(HouseSystem::Boiler, 50.0) - 0.0008 * 1.75).abs() < 1e-12);
+        assert_eq!(t.p_fail(HouseSystem::Insulation, 0.0), 0.0);
+    }
+
+    #[test]
+    fn costs_lookup() {
+        let t = HouseTuning::default();
+        assert_eq!(
+            t.furnish_cost(FurnishItem::Bed, Tier::Good),
+            Some(Cents::euros(1400))
+        );
+        assert_eq!(t.upgrade_cost(Upgrade::MeshWifi), Some(Cents::euros(250)));
     }
 }

@@ -277,29 +277,31 @@ fn room_details(
                     (FurnishItem::Decor, "Decor and furniture"),
                 ] {
                     ui.label(label);
-                    for tier in TIERS {
-                        let Some(cost) = t.furnish_cost(item, tier) else {
-                            continue;
-                        };
-                        let mut after = room.clone();
-                        match item {
-                            FurnishItem::Bed => after.bed_tier = Some(tier),
-                            FurnishItem::Decor => after.decor_tier = Some(tier),
-                            _ => {}
+                    ui.horizontal(|ui| {
+                        for tier in TIERS {
+                            let Some(cost) = t.furnish_cost(item, tier) else {
+                                continue;
+                            };
+                            let mut after = room.clone();
+                            match item {
+                                FurnishItem::Bed => after.bed_tier = Some(tier),
+                                FurnishItem::Decor => after.decor_tier = Some(tier),
+                                _ => {}
+                            }
+                            let effect = if after.quality() != room.quality() {
+                                format!("q {:.2} → {:.2}", room.quality(), after.quality())
+                            } else {
+                                String::new()
+                            };
+                            if buy_button(ui, w, limit, &format!("{tier:?}"), cost, &effect) {
+                                cmds.push(PlayerCommand::House(HouseCommand::Furnish {
+                                    room: room.id,
+                                    item,
+                                    tier,
+                                }));
+                            }
                         }
-                        let effect = if after.quality() != room.quality() {
-                            format!("q {:.2} → {:.2}", room.quality(), after.quality())
-                        } else {
-                            String::new()
-                        };
-                        if buy_button(ui, w, limit, &format!("{tier:?}"), cost, &effect) {
-                            cmds.push(PlayerCommand::House(HouseCommand::Furnish {
-                                room: room.id,
-                                item,
-                                tier,
-                            }));
-                        }
-                    }
+                    });
                     ui.end_row();
                 }
                 for (u, effect) in ROOM_UPGRADES {
@@ -379,7 +381,7 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                     "no failures".into()
                 });
                 ui.horizontal(|ui| {
-                    if !broken {
+                    if !broken && spec.wear_per_day > 0.0 {
                         let detail = format!(
                             "Condition {:.0} → {:.0}; failure odds {:.2}% → {:.2}% a day",
                             state.condition,
@@ -390,7 +392,7 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                         if buy_button(ui, w, limit, "Maintain", spec.maintain_cost, &detail) {
                             cmds.push(PlayerCommand::House(HouseCommand::Maintain(sys)));
                         }
-                    } else {
+                    } else if broken {
                         let detail =
                             format!("Condition → {:.0}", state.condition.max(t.repair_condition));
                         if buy_button(ui, w, limit, "Repair", spec.repair_cost, &detail) {

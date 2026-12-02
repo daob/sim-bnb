@@ -3048,6 +3048,7 @@ dependencies = [
  "sim-core",
  "sim-demand",
  "sim-engine",
+ "sim-ops",
 ]
 
 [[package]]

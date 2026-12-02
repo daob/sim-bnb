@@ -1,11 +1,11 @@
 //! House systems: daily wear, failure rolls, maintenance, repair and replacement
 //! (GDD "House systems": `p_fail = p0 · (1 + 3(1 − c/100)²)`).
 
-use crate::build::can_afford;
 use sim_core::domain::guests::BookingStatus;
 use sim_core::domain::house::{HouseEvent, HouseSystem, RoomRole};
 use sim_core::domain::stay::FactTag;
 use sim_core::ids::RoomId;
+use sim_core::math::clamp_finite;
 use sim_core::rng::{range_inclusive, unit};
 use sim_core::{Account, Cents, CommandOutcome, Ctx, SimEventKind, StreamId, World};
 
@@ -32,7 +32,7 @@ pub fn daily(world: &mut World, ctx: &mut Ctx) {
             continue;
         }
         let before = state.condition;
-        state.condition = (before - spec.wear_per_day).clamp(0.0, 100.0);
+        state.condition = clamp_finite(before - spec.wear_per_day, 0.0, 100.0, before);
         if before >= t.worn_threshold && state.condition < t.worn_threshold {
             ctx.emit(SimEventKind::House(HouseEvent::SystemWorn(sys)));
         }
@@ -98,11 +98,11 @@ pub fn maintain(world: &mut World, ctx: &mut Ctx, sys: HouseSystem) -> CommandOu
         return CommandOutcome::Rejected("system_broken".into());
     }
     let cost = spec.maintain_cost;
-    if !can_afford(world, ctx, cost) {
+    if !world.can_afford(cost, &ctx.tuning.finance) {
         return CommandOutcome::Rejected("insufficient_funds".into());
     }
     let today = world.today();
-    let restore = t.maintain_condition.clamp(0.0, 100.0);
+    let restore = clamp_finite(t.maintain_condition, 0.0, 100.0, 100.0);
     let state = world.house.systems.entry(sys).or_default();
     state.condition = state.condition.max(restore);
     state.last_maintained = Some(today);
@@ -132,16 +132,16 @@ pub fn repair(world: &mut World, ctx: &mut Ctx, sys: HouseSystem, replace: bool)
     } else {
         (spec.repair_cost, t.repair_condition)
     };
-    if !can_afford(world, ctx, cost) {
+    if !world.can_afford(cost, &ctx.tuning.finance) {
         return CommandOutcome::Rejected("insufficient_funds".into());
     }
     let state = world.house.systems.entry(sys).or_default();
-    state.condition = if replace {
+    let restored = if replace {
         restore
     } else {
         state.condition.max(restore)
-    }
-    .clamp(0.0, 100.0);
+    };
+    state.condition = clamp_finite(restored, 0.0, 100.0, state.condition);
     state.broken_since = None;
     let memo = if replace { "replace" } else { "repair" };
     world.post(

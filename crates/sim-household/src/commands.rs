@@ -127,7 +127,7 @@ fn take_course(world: &mut World, skill: Skill, ctx: &mut Ctx) -> CommandOutcome
     if level >= 5 {
         return reject("skill_maxed");
     }
-    if world.cash() - cost < ctx.tuning.finance.overdraft_limit {
+    if !world.can_afford(cost, &ctx.tuning.finance) {
         return reject("insufficient_funds");
     }
     world.post(Account::Fees, -cost, "course");

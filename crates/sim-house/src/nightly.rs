@@ -9,6 +9,7 @@ use sim_core::domain::guests::{Archetype, BookingStatus};
 use sim_core::domain::house::{HouseSystem, Upgrade};
 use sim_core::domain::stay::FactTag;
 use sim_core::ids::BookingId;
+use sim_core::math::clamp_finite;
 use sim_core::{Ctx, World};
 
 /// A guest booking sleeping in the house tonight.
@@ -56,11 +57,16 @@ pub fn night(world: &mut World, ctx: &mut Ctx) {
         let mut high_floor = false;
         if let Some(r) = world.house.room_mut(s.room) {
             let decay = t.cleanliness_decay_base
-                + t.cleanliness_decay_untidy * (1.0 - s.tidiness.clamp(0.0, 1.0));
-            r.cleanliness = (r.cleanliness - decay).clamp(0.0, 10.0);
+                + t.cleanliness_decay_untidy * (1.0 - clamp_finite(s.tidiness, 0.0, 1.0, 1.0));
+            r.cleanliness = clamp_finite(r.cleanliness - decay, 0.0, 10.0, r.cleanliness);
             r.nights_since_turnover = r.nights_since_turnover.saturating_add(1);
             if r.bed_tier.is_some() {
-                r.bed_condition = (r.bed_condition - t.bed_wear_per_night).clamp(0.0, 100.0);
+                r.bed_condition = clamp_finite(
+                    r.bed_condition - t.bed_wear_per_night,
+                    0.0,
+                    100.0,
+                    r.bed_condition,
+                );
             }
             high_floor = r.floor >= t.weak_wifi_floor;
         }

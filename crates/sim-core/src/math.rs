@@ -26,7 +26,34 @@ pub fn cos(x: f64) -> f64 {
 pub fn sin(x: f64) -> f64 {
     libm::sin(x)
 }
+/// Clamp `x` to `lo..=hi`, returning `fallback` when `x` is NaN or infinite.
+///
+/// `f64::clamp` lets NaN through, so state clamped with it alone can still go non-finite.
+/// Use this for every float that is stored in state (moods, conditions, scores).
+pub fn clamp_finite(x: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
+    if x.is_finite() {
+        x.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
 /// Square root (IEEE-exact; provided for symmetry).
 pub fn sqrt(x: f64) -> f64 {
     x.sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamp_finite_clamps_and_replaces_non_finite() {
+        assert_eq!(clamp_finite(50.0, 0.0, 100.0, 0.0), 50.0);
+        assert_eq!(clamp_finite(-3.0, 0.0, 100.0, 0.0), 0.0);
+        assert_eq!(clamp_finite(130.0, 0.0, 100.0, 0.0), 100.0);
+        assert_eq!(clamp_finite(f64::NAN, 0.0, 100.0, 7.0), 7.0);
+        assert_eq!(clamp_finite(f64::INFINITY, 0.0, 100.0, 7.0), 7.0);
+        assert_eq!(clamp_finite(f64::NEG_INFINITY, 0.0, 100.0, 7.0), 7.0);
+    }
 }

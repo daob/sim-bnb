@@ -6,23 +6,34 @@
 //! member harmony, `Room::closed_until`, system condition, goodwill, municipality attitude,
 //! complaints and `events.demand_mods`. Values are clamped to 0–100 and non-finite inputs
 //! are ignored, so state never holds NaN.
+//!
+//! Harmony effects act through the members' needs (GDD "Family and household": harmony is
+//! driven by the five needs). HHD-1 pulls harmony toward the mean of the needs every night,
+//! so a direct harmony write alone would fade within days. [`Effect::Harmony`] therefore
+//! moves harmony at once *and* shifts the needs that drift back to baseline (all but Space)
+//! so that their mean moves by the same amount; the effect then fades only as fast as the
+//! needs recover (`HouseholdTuning::need_recovery_rate`, about two weeks to half).
 
 use sim_core::domain::events::{Deck, Effect, EventCard, EventsEvent};
 use sim_core::domain::house::RoomRole;
+use sim_core::domain::household::Need;
 use sim_core::domain::rules::{Complaint, RulesEvent};
 use sim_core::event::SimEventKind;
 use sim_core::ids::BookingId;
+use sim_core::math::clamp_finite;
 use sim_core::money::{Account, Cents};
 use sim_core::{Ctx, World};
 
 /// Severity of a complaint opened by a card (1–3; cards open the mildest kind).
 const CARD_COMPLAINT_SEVERITY: u8 = 1;
 
+/// Needs a harmony effect moves: those that drift back to baseline each night. Space is
+/// left out because it only recovers upward (+2 a week), so a push there would never fade.
+const HARMONY_NEEDS: [Need; 4] = [Need::Privacy, Need::Attention, Need::Sleep, Need::Pride];
+
 /// Add `delta` to a 0–100 value, ignoring non-finite deltas.
 fn bump(value: &mut f64, delta: f64) {
-    if delta.is_finite() {
-        *value = (*value + delta).clamp(0.0, 100.0);
-    }
+    *value = clamp_finite(*value + delta, 0.0, 100.0, *value);
 }
 
 /// The ledger account for a card's plain cash effect: house repairs go to maintenance,
@@ -36,13 +47,14 @@ pub fn cash_account(card: &EventCard, amount: Cents) -> Account {
 }
 
 /// A fine scaled by the difficulty's fine multiplier (Cosy ×0.5), rounded to the cent.
+/// Always a cost: the sign of `amount` is ignored and the result is never positive.
 pub fn scaled_fine(amount: Cents, fine_mult: f64) -> Cents {
     let bp = if fine_mult.is_finite() {
         (fine_mult.max(0.0) * 10_000.0).round() as i64
     } else {
         10_000
     };
-    amount.mul_bp(bp)
+    Cents(-amount.mul_bp(bp).0.abs())
 }
 
 /// Apply one effect of `card`. `booking` is the affected stay, if the card has one.
@@ -69,6 +81,9 @@ pub fn apply(
             }
         }
         Effect::Harmony(role, delta) => {
+            if !delta.is_finite() {
+                return;
+            }
             for m in world
                 .household
                 .members
@@ -76,6 +91,11 @@ pub fn apply(
                 .filter(|m| role.is_none_or(|r| m.role == r))
             {
                 bump(&mut m.harmony, *delta);
+            }
+            // Shift the mean of all five needs by `delta` using the four that recover.
+            let per_need = delta * Need::ALL.len() as f64 / HARMONY_NEEDS.len() as f64;
+            for need in HARMONY_NEEDS {
+                world.household.adjust_need(*role, need, per_need);
             }
         }
         Effect::Stress(delta) => {
@@ -199,6 +219,50 @@ mod tests {
         run(&mut w, &card, None, Effect::Fine(Cents::euros(-1500)));
         assert_eq!(w.cash(), before - Cents::euros(750));
         assert_eq!(scaled_fine(Cents::euros(-1500), 1.0), Cents::euros(-1500));
+    }
+
+    #[test]
+    fn fines_always_post_as_costs() {
+        let (mut w, _) = guest_world(1);
+        let card = notification("x", Deck::Regulatory, vec![]);
+        assert_eq!(scaled_fine(Cents::euros(600), 1.0), Cents::euros(-600));
+        let before = w.cash();
+        // A fine written with the wrong sign in data still costs money.
+        run(&mut w, &card, None, Effect::Fine(Cents::euros(600)));
+        assert_eq!(w.cash(), before - Cents::euros(600));
+        let line = w.finance.ledger.entries().last().unwrap();
+        assert_eq!(
+            (line.account, line.amount),
+            (Account::Fines, Cents::euros(-600))
+        );
+    }
+
+    #[test]
+    fn harmony_effects_move_the_recovering_needs() {
+        let (mut w, _) = guest_world(1);
+        let card = notification("x", Deck::Family, vec![]);
+        run(
+            &mut w,
+            &card,
+            None,
+            Effect::Harmony(Some(MemberRole::Teen), -10.0),
+        );
+        for m in &w.household.members {
+            let mean = Need::ALL
+                .iter()
+                .map(|n| m.needs.get(n).copied().unwrap_or(70.0))
+                .sum::<f64>()
+                / 5.0;
+            if m.role == MemberRole::Teen {
+                assert_eq!(m.needs[&Need::Attention], 70.0 - 12.5);
+                assert_eq!(m.needs.get(&Need::Space).copied().unwrap_or(70.0), 70.0);
+                assert!((mean - 60.0).abs() < 1e-9);
+            } else {
+                assert!((mean - 70.0).abs() < 1e-9);
+            }
+        }
+        run(&mut w, &card, None, Effect::Harmony(None, f64::NAN));
+        assert!(w.household.members.iter().all(|m| m.harmony.is_finite()));
     }
 
     #[test]

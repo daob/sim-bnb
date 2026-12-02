@@ -13,7 +13,7 @@
 //! - **00:00 arrival day**: 2% no-shows (RUL-2 charges the first night with a card on
 //!   file), otherwise `ArrivalDue`. OPS-1 checks the guest in during the arrival window.
 //! - **23:00 arrival day**: a booking still `Confirmed` is checked in by the fallback and
-//!   gets a `CheckInWait` incident.
+//!   gets a `CheckInWait` incident and a nachtregister gap (`rules.nachtregister_gaps`).
 //! - **00:00 / 11:00 departure day**: `DepartureDue`, then `CheckedIn` → `CheckedOut`.
 //!
 //! Also here: moving bookings out of closed rooms (or host-cancelling them), double
@@ -216,6 +216,9 @@ fn run_step(world: &mut World, ctx: &mut Ctx, id: BookingId, step: LifecycleStep
         (LifecycleStep::FallbackCheckIn, BookingStatus::Confirmed) => {
             set_status(world, id, BookingStatus::CheckedIn);
             mark_checked_in(world, id, true);
+            // Nobody did the check-in, so nobody made the nachtregister entry. Same as
+            // RUL-1's `RulesState::record_nachtregister_gap` (not on main yet).
+            world.rules.nachtregister_gaps += 1;
             emit(ctx, DemandEvent::LateCheckIn(id));
         }
         (LifecycleStep::FallbackCheckIn, BookingStatus::CheckedIn) => {

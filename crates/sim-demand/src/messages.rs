@@ -12,13 +12,15 @@
 //!
 //! A reply within 24 h reveals the wishlist (otherwise it is known at check-in). Once the
 //! wishlist is known the host may send a ticket tip; at check-in the guest rolls the
-//! miss-out table (5% / 25% / 50% / 15%). Host minutes go out as `HostMessageWork` for
-//! OPS-1 to log; DEM-2 does not write host hours.
+//! miss-out table (5% / 25% / 50% / 15%). The host's minutes for replies and tips are
+//! logged as admin work with `HostState::log_work` when the command runs (events from
+//! commands are flushed at once, so OPS-1 cannot see them), and `HostMessageWork` tells the UI.
 
 use sim_core::domain::guests::GuestMessage;
 use sim_core::domain::guests::{
     Booking, BookingStatus, DemandEvent, DemandTuning, MessageTopic, ReplyStyle,
 };
+use sim_core::domain::household::WorkKind;
 use sim_core::domain::stay::FactTag;
 use sim_core::ids::BookingId;
 use sim_core::narration::{GuestFacts, NarrationCard, Priority};
@@ -164,10 +166,7 @@ pub fn reply(world: &mut World, ctx: &mut Ctx, id: BookingId, style: ReplyStyle)
         }
         ReplyStyle::Saved => t.reply_minutes_saved,
     };
-    ctx.emit(SimEventKind::Demand(DemandEvent::HostMessageWork {
-        booking: id,
-        minutes,
-    }));
+    host_work(world, ctx, id, minutes);
     CommandOutcome::Applied
 }
 
@@ -197,11 +196,20 @@ pub fn ticket_warning(world: &mut World, ctx: &mut Ctx, id: BookingId) -> Comman
     if let Some(b) = world.demand.bookings.get_mut(&id) {
         b.ticket_warning = Some(today);
     }
+    host_work(world, ctx, id, t.ticket_warning_minutes);
+    CommandOutcome::Applied
+}
+
+/// Log the host's minutes for a reply or tip as admin work, and tell the UI.
+fn host_work(world: &mut World, ctx: &mut Ctx, id: BookingId, minutes: u32) {
+    let tuning: &sim_core::Tuning = ctx.tuning;
+    if let Some(h) = world.household.host.as_mut() {
+        h.log_work(minutes, WorkKind::Admin, &tuning.household);
+    }
     ctx.emit(SimEventKind::Demand(DemandEvent::HostMessageWork {
         booking: id,
-        minutes: t.ticket_warning_minutes,
+        minutes,
     }));
-    CommandOutcome::Applied
 }
 
 /// True if `date` is in peak ticket season (windows may wrap over the new year).

@@ -656,3 +656,65 @@ fn same_seed_same_lifecycle() {
     assert_eq!(run(9), run(9));
     assert_ne!(run(9).state_hash(), run(10).state_hash());
 }
+
+#[test]
+fn replies_and_tips_cost_host_time() {
+    use sim_core::domain::household::HostState;
+    let mut g = Game::new(2);
+    g.world.household.host = Some(HostState {
+        member: sim_core::ids::MemberId(1),
+        energy: 100.0,
+        stress: 10.0,
+        skills: Default::default(),
+        hours_week: 0.0,
+        hours_year: 0.0,
+        high_stress_days: 0,
+        burnout_until: None,
+        burnouts: vec![],
+    });
+    let guest = g.add_guest(1.0, vec![Attraction::AnneFrank]);
+    let id = g.book(guest, g.attic, 60, 1, CancellationPolicy::Strict);
+    g.world.demand.plans.get_mut(&id).unwrap().cancel_u = 1.0;
+    // Reply to the first message as soon as it arrives (wishlist revealed), then tip.
+    while g.world.demand.bookings[&id].messages.is_empty() {
+        let now = g.world.now();
+        g.run_to(now);
+    }
+    assert_eq!(
+        g.cmd(DemandCommand::ReplyToMessage {
+            booking: id,
+            style: ReplyStyle::Personal
+        }),
+        CommandOutcome::Applied
+    );
+    assert_eq!(
+        g.cmd(DemandCommand::SendTicketWarning(id)),
+        CommandOutcome::Applied
+    );
+    let minutes: u32 = g
+        .events
+        .iter()
+        .filter_map(|e| match e.kind {
+            SimEventKind::Demand(DemandEvent::HostMessageWork { minutes, .. }) => Some(minutes),
+            _ => None,
+        })
+        .sum();
+    assert!((7..=12).contains(&minutes));
+    let host = g.world.household.host.as_ref().unwrap();
+    assert!((host.hours_week - minutes as f64 / 60.0).abs() < 1e-9);
+    assert!(host.energy < 100.0);
+}
+
+#[test]
+fn fallback_checkin_leaves_a_nachtregister_gap() {
+    let mut g = Game::new(1);
+    let guest = g.add_guest(0.0, vec![]);
+    let id = g.book(guest, g.attic, 1, 1, CancellationPolicy::Strict);
+    let p = g.world.demand.plans.get_mut(&id).unwrap();
+    p.cancel_u = 1.0;
+    p.no_show_u = 1.0;
+    g.run_to(Tick(at(1, 23).0 - 1));
+    assert_eq!(g.world.rules.nachtregister_gaps, 0);
+    g.run_to(at(1, 23));
+    assert_eq!(g.world.rules.nachtregister_gaps, 1);
+}

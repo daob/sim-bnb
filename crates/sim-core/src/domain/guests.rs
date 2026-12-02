@@ -674,7 +674,7 @@ pub enum DemandEvent {
     LateCheckIn(BookingId),
     /// A guest checked out (11:00 on departure day, or early because the room closed).
     CheckedOut(BookingId),
-    /// Host minutes spent on a message reply or ticket tip (OPS-1 logs them as admin work).
+    /// Host minutes spent on a message reply or ticket tip (already logged as admin work).
     HostMessageWork {
         /// Booking.
         booking: BookingId,

@@ -370,8 +370,6 @@ pub struct OpsTuning {
     pub missed_breakfast_quality: f64,
     /// Breakfast quality change per menu tier (Basic, Good, Premium).
     pub breakfast_tier_bonus: [f64; 3],
-    /// Weight of the peak-end samples: check-in and the last breakfast (1.5).
-    pub peak_end_weight: f64,
     /// Clean linen sets at the start (4).
     pub start_linen_sets: u32,
     /// Hiring pool: candidates per kind (3).
@@ -444,7 +442,6 @@ impl Default for OpsTuning {
             stockout_penalty: 3.0,
             missed_breakfast_quality: 2.0,
             breakfast_tier_bonus: [-1.0, 0.0, 1.0],
-            peak_end_weight: 1.5,
             start_linen_sets: 4,
             pool_per_kind: 3,
             cleaner_skill: (1, 5),

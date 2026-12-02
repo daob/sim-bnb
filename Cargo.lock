@@ -4050,6 +4050,11 @@ name = "narrator-webllm"
 version = "0.1.0"
 dependencies = [
  "narrator",
+ "serde",
+ "serde_json",
+ "sim-core",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

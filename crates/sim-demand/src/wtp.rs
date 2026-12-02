@@ -5,6 +5,7 @@
 
 use rand_core::RngCore;
 use sim_core::domain::guests::{CancellationPolicy, Channel, DemandTuning, RoomPricing, Segment};
+use sim_core::math::clamp_finite;
 use sim_core::rng::lognormal;
 use sim_core::time::Clock;
 use sim_core::{Cents, Day, Weekday};
@@ -14,13 +15,13 @@ pub fn wtp_median(t: &DemandTuning, seg: Segment, q: f64, rating: f64, e: f64) -
     let p_ref = t.p_ref[seg.index()].0 as f64;
     let r = crate::rate::clamp_rating(rating, t);
     let m = p_ref * q * (1.0 + t.wtp_rating_slope * (r - 8.0)) * e.max(0.0).sqrt();
-    if m.is_finite() { m.max(1.0) } else { p_ref }
+    clamp_finite(m, 1.0, f64::MAX, p_ref)
 }
 
 /// Draw a guest's WTP per night in cents.
 pub fn sample_wtp(rng: &mut impl RngCore, t: &DemandTuning, median: f64) -> f64 {
     let x = lognormal(rng, sim_core::math::ln(median.max(1.0)), t.wtp_sigma);
-    if x.is_finite() { x } else { median }
+    clamp_finite(x, 0.0, f64::MAX, median)
 }
 
 /// Combined acceptance multiplier: cancellation policy × channel (GDD tables).
@@ -36,7 +37,7 @@ pub fn acceptance_mult(t: &DemandTuning, policy: CancellationPolicy, channel: Ch
 
 /// The price threshold a request is judged against: WTP × acceptance, rounded to cents.
 pub fn effective_wtp(wtp_cents: f64, acceptance: f64) -> Cents {
-    let x = (wtp_cents * acceptance).clamp(0.0, 1e12);
+    let x = clamp_finite(wtp_cents * acceptance, 0.0, 1e12, 0.0);
     Cents(x.round() as i64)
 }
 

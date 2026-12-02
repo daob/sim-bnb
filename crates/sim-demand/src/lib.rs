@@ -6,10 +6,14 @@
 //!
 //! Modules: [`rate`] (Λ(d)), [`guests`] (archetype mix, traits, wishlist), [`wtp`]
 //! (willingness to pay and quotes), [`requests`] (generation, inbox, accept/decline/counter,
-//! price/calendar/channel commands). DEM-2 adds `lifecycle` (cancel, no-show, arrival and
-//! departure events) and `messages` (pre-arrival messaging and ticket warnings).
+//! price/calendar/channel commands), [`lifecycle`] (cancellations, no-shows, arrival and
+//! departure, the 23:00 fallback check-in and 11:00 check-out, closed rooms, double
+//! bookings, noise complaints, repeat guests) and [`messages`] (pre-arrival messaging,
+//! replies and ticket warnings).
 
 pub mod guests;
+pub mod lifecycle;
+pub mod messages;
 pub mod rate;
 pub mod requests;
 pub mod wtp;
@@ -26,11 +30,14 @@ impl Subsystem for DemandSystem {
     }
 
     fn on_day_start(&self, world: &mut World, ctx: &mut Ctx) {
+        lifecycle::adopt_unplanned(world, ctx);
+        lifecycle::repeat_guests(world, ctx);
         requests::generate_daily(world, ctx);
     }
 
     fn on_tick(&self, world: &mut World, ctx: &mut Ctx) {
         requests::expire_requests(world, ctx);
+        lifecycle::tick(world, ctx);
     }
 
     fn handle_command(

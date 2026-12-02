@@ -1,7 +1,8 @@
 //! Runs the engine at the chosen speed and feeds the narrator.
 
 use bevy::prelude::*;
-use narrator::{Narrator, TemplateBackend};
+use narrator::Narrator;
+use narrator_webllm::{GpuShare, WebLlmBackend};
 use sim_core::time::TICKS_PER_DAY;
 use sim_core::{CommandOutcome, NewGameConfig, PlayerCommand};
 use sim_engine::Engine;
@@ -39,8 +40,10 @@ impl Speed {
 pub struct GameState {
     /// The simulation.
     pub engine: Engine,
-    /// The narrator (templates until the WebLLM backend lands).
-    pub narrator: Narrator<TemplateBackend>,
+    /// The narrator. Templates until the player switches "AI guests" on (WebLLM, browser only).
+    pub narrator: Narrator<WebLlmBackend>,
+    /// Holds model work back while frame time is over budget (GPU sharing).
+    pub gpu: GpuShare,
     /// Speed.
     pub speed: Speed,
     /// Fractional ticks carried between frames.
@@ -53,7 +56,8 @@ impl GameState {
         let tuning = sim_content::load_tuning().unwrap_or_default();
         GameState {
             engine: Engine::new_game(NewGameConfig::default(), tuning),
-            narrator: Narrator::new(TemplateBackend),
+            narrator: Narrator::new(WebLlmBackend::from_page()),
+            gpu: GpuShare::default(),
             speed: Speed::Paused,
             carry: 0.0,
         }
@@ -83,5 +87,8 @@ pub fn advance(time: Res<Time>, mut game: ResMut<GameState>) {
     for req in game.engine.drain_narration() {
         game.narrator.request(req);
     }
+    let game_paused = game.speed == Speed::Paused;
+    game.gpu
+        .update(&mut game.narrator, time.delta_secs(), game_paused);
     game.narrator.poll();
 }

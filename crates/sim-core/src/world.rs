@@ -150,6 +150,12 @@ impl World {
         self.finance.ledger.balance()
     }
 
+    /// True if paying `cost` keeps cash at or above the overdraft limit
+    /// (GDD "Cash and failure"). Use it before any player purchase.
+    pub fn can_afford(&self, cost: Cents, finance: &crate::domain::finance::FinanceTuning) -> bool {
+        self.cash() - cost >= finance.overdraft_limit
+    }
+
     /// Post a ledger line dated today. Any subsystem may post its own income and costs.
     pub fn post(&mut self, account: crate::money::Account, amount: Cents, memo: impl Into<String>) {
         let day = self.today();
@@ -193,6 +199,15 @@ mod tests {
         assert_eq!(w, back);
         assert_eq!(w.state_hash(), back.state_hash());
         assert_eq!(w.cash(), Cents::euros(9000));
+    }
+
+    #[test]
+    fn can_afford_stops_at_the_overdraft_limit() {
+        let t = Tuning::default();
+        let w = World::new(NewGameConfig::default(), &t);
+        // €9,000 cash, overdraft to −€2,500.
+        assert!(w.can_afford(Cents::euros(11_500), &t.finance));
+        assert!(!w.can_afford(Cents::euros(11_501), &t.finance));
     }
 
     #[test]

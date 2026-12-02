@@ -140,7 +140,7 @@ const CARDS = [
   { name: "Aisha", from: "Toronto", trip: "museum-hopping in Amsterdam", nights: 3, stars: 3, highlight: "great tips for quiet museums", complaint: "check-in was 40 minutes late", tone: "matter-of-fact" },
 ];
 
-const SYSTEM = "You write short guest reviews for a cosy bed & breakfast in Diemen, near Amsterdam, in a simulation game. Write in English, in the guest's voice. Use only the facts given. Do not invent prices, names of staff, or other problems. Never mention stars, ratings or that you are an AI.";
+const SYSTEM = "You write short guest reviews for a cosy bed & breakfast in Diemen, near Amsterdam, in a simulation game. Write in English, in the first person, as the guest (use I or we). Use only the facts given. Do not invent prices, names of staff, or other problems. Never mention stars, ratings or that you are an AI.";
 
 function promptFor(c) {
   return [
@@ -165,7 +165,10 @@ const SCHEMA = {
 };
 
 // ---------- Guardrails: validate, else fall back to a template ----------
+// Qwen3 emits an empty <think></think> block even with thinking off; drop it before parsing.
+const stripThink = (s) => String(s).replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 const BANNED = /\b(ai|language model|as an assistant|stars?|rating|\/5|out of 5)\b|https?:\/\//i;
+const STOP = new Set(["only", "with", "that", "this", "were", "they", "them", "because", "whole", "added", "heard", "minutes", "surprised"]);
 function validate(text, c) {
   let obj;
   try { obj = JSON.parse(text); } catch { return { ok: false, why: "not JSON" }; }
@@ -173,12 +176,19 @@ function validate(text, c) {
   const words = obj.body.trim().split(/\s+/).length;
   if (words < 12 || words > 90) return { ok: false, why: `body ${words} words` };
   if (BANNED.test(obj.title + " " + obj.body)) return { ok: false, why: "banned phrase" };
+  // The engine's complaint must show up in the text (any content word of it).
+  if (c.complaint) {
+    const keys = c.complaint.toLowerCase().match(/[a-z]{4,}/g).filter((w) => !STOP.has(w));
+    if (!keys.some((k) => obj.body.toLowerCase().includes(k.slice(0, 5)))) return { ok: false, why: "complaint missing" };
+  }
+  const sentences = obj.body.split(/(?<=[.!?])\s+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (new Set(sentences).size < sentences.length) return { ok: false, why: "repeats itself" };
   if (c.complaint == null && /\b(but|unfortunately|however)\b.*\b(broken|dirty|noisy|late)\b/i.test(obj.body)) return { ok: false, why: "invented problem" };
   return { ok: true, obj };
 }
 function template(c) {
   const mood = { 5: "Wonderful stay", 4: "Lovely stay", 3: "Decent stay", 2: "Not great", 1: "Disappointing" }[c.stars];
-  const body = `We came for a ${c.trip}. The ${c.highlight} stood out.` + (c.complaint ? ` One downside: ${c.complaint}.` : " We would happily come back.");
+  const body = `We came for a ${c.trip.replace(/\b(her|his)\b/g, "my")}. The ${c.highlight} stood out.` + (c.complaint ? ` One downside: ${c.complaint}.` : " We would happily come back.");
   return { title: mood, body };
 }
 
@@ -186,7 +196,10 @@ function template(c) {
 async function modelBytes(rec) {
   const out = { weightsMB: null, libMB: null };
   try {
-    const r = await fetch(`${rec.model.replace(/\/$/, "")}/resolve/main/ndarray-cache.json`);
+    // Newer MLC builds name the manifest tensor-cache.json; older ones ndarray-cache.json.
+    const base = `${rec.model.replace(/\/$/, "")}/resolve/main/`;
+    let r = await fetch(base + (webllm.TENSOR_CACHE_MANIFEST_FILENAME ?? "tensor-cache.json"));
+    if (!r.ok) r = await fetch(base + "ndarray-cache.json");
     const j = await r.json();
     out.weightsMB = j.records.reduce((s, x) => s + (x.nbytes || 0), 0) / 2**20;
     out.shards = j.records.length;
@@ -242,7 +255,7 @@ async function run() {
       const r = await engine.chat.completions.create(req);
       const wall = (performance.now() - t) / 1000;
       const u = r.usage || {}; const x = u.extra || {};
-      return { text: r.choices[0].message.content, wall, ttft: x.time_to_first_token_s, prefill: x.prefill_tokens_per_s, decode: x.decode_tokens_per_s, inTok: u.prompt_tokens, outTok: u.completion_tokens };
+      return { text: stripThink(r.choices[0].message.content), wall, ttft: x.time_to_first_token_s, prefill: x.prefill_tokens_per_s, decode: x.decode_tokens_per_s, inTok: u.prompt_tokens, outTok: u.completion_tokens };
     };
 
     status("Warm-up generation…");

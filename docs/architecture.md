@@ -160,7 +160,15 @@ Alternative if the game ends up mostly panels: Leptos (DOM UI) plus a small canv
 
 ## 11. Spike results
 
-See [`spike/llm-bench/README.md`](../spike/llm-bench/README.md). Numbers go there as they are measured.
+First run on a Mac mini (Apple Silicon) in Chrome; details in [`spike/llm-bench/README.md`](../spike/llm-bench/README.md).
+
+| Model (4-bit) | Download | Cold load | Decode | Time per review | Prose quality |
+|---|---|---|---|---|---|
+| Qwen3 0.6B | 326 MB | 20 s (1 s cached) | 76 tok/s | 1.0 s | often bends facts |
+| Qwen3.5 0.8B | 411 MB | 23 s | 46 tok/s | 1.7 s | invents places, drops complaints |
+| Qwen3 1.7B | 929 MB | 47 s | 48 tok/s | 1.5 s | good, sticks to facts |
+
+Speed is comfortably enough for background generation; quality at under 1B parameters is the real limit. That makes the validator (section 5.3) the most important part of the harness, and points to Qwen3 1.7B as the default tier with Qwen3 0.6B as the small tier. Grammar-constrained JSON had no measurable speed cost.
 
 ## 12. Open questions
 

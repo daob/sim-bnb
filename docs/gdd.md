@@ -655,4 +655,4 @@ The design is complete enough to build a first playable slice; six questions nee
 7. Headless simulation runner with two bots, to check the one-room benchmark above.
 8. Then plug in the language model for reviews and breakfast chat only.
 
-**Source.** All real-world figures come from the project's research file (research/bnb-research.md, snapshot of 2 December 2026), which lists its own sources and confidence levels. Climate, travel-time and tax-credit figures here are approximate and not sourced.
+**Source.** All real-world figures come from the project's research file ([docs/research.md](research.md), snapshot of 2 December 2026), which lists its own sources and confidence levels. Climate, travel-time and tax-credit figures here are approximate and not sourced.

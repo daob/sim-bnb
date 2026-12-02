@@ -289,13 +289,34 @@ Every guest also gets hidden traits (0–1): chattiness, tidiness, noise, pickin
 | Amsterdam centre and canals | Almost everyone, sightseers and budget travellers most | All year | Baseline reason to visit; Location factor depends on the train or metro tip |
 | Rijksmuseum | Sightseers, Science Park visitors, couples | All year | Rainy-day favourite; weather shifts wishes toward museums |
 | Van Gogh Museum | Sightseers, couples, international first-timers | All year | Timed tickets: advising guests to book ahead is a delight (+0.3) |
-| Anne Frank House | Sightseers, families, international first-timers | All year | Tickets often sell out well ahead (to check); a guest who missed out loses 0.5 unless the host warned them at booking |
+| Anne Frank House | Sightseers, families, international first-timers | All year | In peak season, tickets must be booked 4–6 weeks ahead; see the warning mechanic below |
 | Keukenhof | Sightseers, couples, older guests, Asian and American tourists | Only mid-March to mid-May | Drives the spring peak; guests need a bus or tour tip |
 | Zaanse Schans | Sightseers, families, first-timers | All year, best spring to autumn | Day trip; early breakfast request |
 | ArenA, Ziggo Dome, AFAS Live | Event-goers | Event nights | Event multiplier; late return |
 | Diemerpark, IJmeer, Muiden castle | Cyclists, families, repeat guests | Spring to autumn | Bike hire; local-tip delights |
 
 A wish that the guest fulfils with the host's help adds a delight; a wish that fails (sold-out tickets, wrong bus, Keukenhof closed) is a small incident. Guests who get good tips mention them in reviews, which the model writes from a fact tag such as "great\_keukenhof\_tip".
+
+**Pre-arrival messaging.** Most guests send messages between booking and arrival: questions, plans, small talk. The number depends on chattiness (0–4 messages), and each reply takes the host 5–10 minutes. Replying is a real time cost, but it pays back:
+
+| Host behaviour | Time | Cancel rate | At check-in | Other effects |
+| --- | --- | --- | --- | --- |
+| Replies personally, within 12 hours | 5–10 min per message | ×0.6 | Host +0.3 ("felt like visiting a friend") | Reveals the guest's wishlist early; breakfast chat more likely |
+| Saved replies (unlocked after 20 stays) | 2 min per message | ×0.8 | Host +0.1 | Reveals the wishlist |
+| Slow (over 24 hours) or no reply | 0 | ×1.3 | Host −0.3 | Wishlist stays hidden until check-in |
+
+The model writes the guest's messages and the host's chosen reply; the engine fixes which reply type was picked and its effects.
+
+**Warn about big attractions.** In peak season (Keukenhof season, summer and holidays), tickets for the Anne Frank House, the Van Gogh Museum and the Keukenhof must be reserved 4–6 weeks ahead. Once a guest's wishlist is known, the host can send a booking tip (2 minutes):
+
+| Situation | Chance the guest misses out | Effect on score |
+| --- | --- | --- |
+| Warned, 4+ weeks before arrival | 5% | +0.2 delight ("thoughtful host") |
+| Warned, under 4 weeks before arrival | 25% | No delight |
+| Not warned, peak season | 50% | −0.5 if they miss out (a bit disappointed) |
+| Not warned, off-peak | 15% | −0.5 if they miss out |
+
+This ties messaging, attractions and lead time together: early, personal contact lets the host warn guests in time.
 
 **Stay score.** During a stay the engine samples eight factors, each 0–10:
 

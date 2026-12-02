@@ -108,14 +108,17 @@ pub fn post_nightly(world: &mut World, ctx: &Ctx, day: Day) {
     }
 }
 
-/// Share of the booking value a late cancellation pays the host, in basis points.
+/// Share of the booking value a late cancellation pays the host, in basis points, from the
+/// policy table `DemandTuning::policies` indexed by `CancellationPolicy::index` (0 if the
+/// table has no row for the policy or the share is not finite).
 fn late_payout_bp(ctx: &Ctx, policy: CancellationPolicy) -> i64 {
-    let i = match policy {
-        CancellationPolicy::Flexible => 0,
-        CancellationPolicy::Moderate => 1,
-        CancellationPolicy::Strict => 2,
-    };
-    (ctx.tuning.demand.policies[i].3 * 10_000.0).round() as i64
+    ctx.tuning
+        .demand
+        .policies
+        .get(policy.index())
+        .map_or(0, |p| {
+            (sim_core::math::clamp_finite(p.3, 0.0, 1.0, 0.0) * 10_000.0).round() as i64
+        })
 }
 
 /// Settle bookings that left by a side exit since the last call: a late cancellation pays

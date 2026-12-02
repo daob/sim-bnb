@@ -177,6 +177,12 @@ impl Account {
                 | Account::IncomeTax
         )
     }
+
+    /// True for business accounts that count toward taxable profit. Fines (boetes) are
+    /// business costs but not deductible in the Netherlands; `Other` income is taxable.
+    pub fn is_taxable(self) -> bool {
+        self.is_business() && self != Account::Fines
+    }
 }
 
 /// One posted line.
@@ -249,6 +255,16 @@ impl Ledger {
             .map(|e| e.amount)
             .sum()
     }
+
+    /// Taxable business profit over an inclusive day range: [`Ledger::business_profit`]
+    /// without fines, which are not deductible (see [`Account::is_taxable`]).
+    pub fn taxable_profit(&self, from: Day, to: Day) -> Cents {
+        self.entries
+            .iter()
+            .filter(|e| e.account.is_taxable() && e.day >= from && e.day <= to)
+            .map(|e| e.amount)
+            .sum()
+    }
 }
 
 #[cfg(test)]
@@ -268,6 +284,17 @@ mod tests {
         assert_eq!(Cents(1000).mul_bp(2100), Cents(210));
         assert_eq!(Cents(5).mul_bp(5000), Cents(3)); // 2.5 → 3
         assert_eq!(Cents(-5).mul_bp(5000), Cents(-3));
+    }
+
+    #[test]
+    fn fines_are_not_deductible_and_other_income_is_taxable() {
+        let mut l = Ledger::new(Cents::ZERO);
+        l.post(Day(1), Account::RoomRevenue, Cents::euros(1000), "x");
+        l.post(Day(1), Account::Fines, Cents::euros(-1500), "fine");
+        l.post(Day(1), Account::Other, Cents::euros(200), "card windfall");
+        l.post(Day(1), Account::PartnerIncome, Cents::euros(3000), "salary");
+        assert_eq!(l.business_profit(Day(0), Day(9)), Cents::euros(-300));
+        assert_eq!(l.taxable_profit(Day(0), Day(9)), Cents::euros(1200));
     }
 
     proptest! {

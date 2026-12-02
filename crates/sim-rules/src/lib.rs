@@ -6,11 +6,17 @@
 //! `World::finance`.
 //!
 //! The hooks here stay thin and delegate to one module per topic:
-//! [`money`] (nightly stay flows, payouts, monthly bills, overdraft, loans) and [`tax`]
-//! (turnover, KOR, VAT returns, income tax). Regulation (permit, inspections, neighbours)
-//! comes in its own modules with ticket RUL-1.
+//! [`money`] (nightly stay flows, payouts, monthly bills, overdraft, loans), [`tax`]
+//! (turnover, KOR, VAT returns, income tax), [`permit`] (permit, registration gate,
+//! compliance items, nightly breach checks), [`inspection`] (weekly roll, visits, fines,
+//! withdrawal), [`neighbours`] (goodwill and complaints) and [`policy`] (the regional
+//! policy track).
 
+pub mod inspection;
 pub mod money;
+pub mod neighbours;
+pub mod permit;
+pub mod policy;
 pub mod tax;
 
 #[cfg(test)]
@@ -30,14 +36,26 @@ impl Subsystem for RulesSystem {
         SubsystemId::Rules
     }
 
-    /// Tonight's stay revenue and costs, side-exit payouts, then the turnover/VAT scan of
-    /// the day's ledger lines and the overdraft check.
+    /// Tonight's stay revenue and costs, side-exit payouts, tonight's breach checks, the
+    /// listing gate, the permit decision, neighbours, policy cards, a due inspection, then
+    /// the turnover/VAT scan of the day's ledger lines and the overdraft check.
     fn on_day_end(&self, world: &mut World, ctx: &mut Ctx) {
         let today = world.today();
         money::post_nightly(world, ctx, today);
         money::settle_exits(world, ctx);
+        permit::observe_night(world, ctx, today);
+        permit::check_listings(world, ctx, today);
+        permit::decide(world, ctx, today);
+        neighbours::daily(world, ctx, today);
+        policy::daily(world, ctx, today);
+        inspection::run_due(world, ctx, today);
         tax::scan_ledger(world, ctx);
         money::track_overdraft(world, ctx, today);
+    }
+
+    /// The weekly inspection roll.
+    fn on_week_end(&self, world: &mut World, ctx: &mut Ctx) {
+        inspection::weekly_roll(world, ctx);
     }
 
     /// Monthly household and business bills, overdraft interest and loan repayments.
@@ -50,9 +68,11 @@ impl Subsystem for RulesSystem {
         tax::file_quarter(world, ctx);
     }
 
-    /// Income tax, the yearly hours reset and the KOR reset.
+    /// Income tax, the yearly hours reset, the KOR reset and the policy track.
     fn on_year_end(&self, world: &mut World, ctx: &mut Ctx) {
         tax::settle_year(world, ctx);
+        let today = world.today();
+        policy::year_end(world, ctx, today);
     }
 
     fn handle_command(
@@ -61,12 +81,14 @@ impl Subsystem for RulesSystem {
         cmd: &PlayerCommand,
         ctx: &mut Ctx,
     ) -> CommandOutcome {
+        let PlayerCommand::Rules(cmd) = cmd else {
+            return CommandOutcome::NotHandled;
+        };
         match cmd {
-            PlayerCommand::Rules(RulesCommand::TakeLoan(amount)) => {
-                money::take_loan(world, ctx, *amount)
-            }
-            // Permit, compliance and neighbour commands: ticket RUL-1.
-            _ => CommandOutcome::NotHandled,
+            RulesCommand::ApplyForPermit => permit::apply(world, ctx),
+            RulesCommand::Complete(item) => permit::complete(world, ctx, *item),
+            RulesCommand::TalkToNeighbour(id) => neighbours::talk(world, ctx, *id),
+            RulesCommand::TakeLoan(amount) => money::take_loan(world, ctx, *amount),
         }
     }
 }

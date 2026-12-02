@@ -154,7 +154,14 @@ fn take_loan_command_is_handled() {
         crate::RulesSystem.handle_command(&mut w, &cmd, &mut ctx),
         CommandOutcome::Applied
     );
-    let other = PlayerCommand::Rules(RulesCommand::ApplyForPermit);
+    let permit = PlayerCommand::Rules(RulesCommand::ApplyForPermit);
+    assert_eq!(
+        crate::RulesSystem.handle_command(&mut w, &permit, &mut ctx),
+        CommandOutcome::Applied
+    );
+    let other = PlayerCommand::Household(
+        sim_core::domain::household::HouseholdCommand::TakeDayOff(Day(1)),
+    );
     assert_eq!(
         crate::RulesSystem.handle_command(&mut w, &other, &mut ctx),
         CommandOutcome::NotHandled
@@ -224,4 +231,148 @@ proptest! {
             prop_assert!(w.finance.loans.iter().all(|l| l.principal > Cents::ZERO));
         }
     }
+}
+
+/// Scripted players for the inspection-frequency acceptance check.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Player {
+    /// Permit, registration, every compliance item, fire kit, 2-guest stays, talks to
+    /// neighbours the day they complain.
+    Clean,
+    /// No permit or registration, 5-guest platform stays, ignores complaints.
+    Careless,
+}
+
+/// Inspections over `years` for one seed: a 3-night platform stay arrives every 6 days.
+/// Bookings are added on arrival and dropped after departure to keep the run fast.
+fn inspections(seed: u64, years: u32, player: Player) -> (u32, World) {
+    inspections_from(seed, years, player, 60.0)
+}
+
+/// [`inspections`] starting from municipality attitude `m0`.
+fn inspections_from(seed: u64, years: u32, player: Player, m0: f64) -> (u32, World) {
+    use sim_core::domain::guests::ChannelListing;
+    use sim_core::domain::house::Upgrade;
+    use sim_core::domain::rules::{ComplianceItem, PermitStatus};
+    let t = Tuning::default();
+    let mut w = world(&t);
+    w.rng = sim_core::rng::RngStreams::new(seed);
+    w.house.rooms[0].role = RoomRole::Guest;
+    w.rules.municipality = m0;
+    w.demand.channels.insert(
+        Channel::PlatformA,
+        ChannelListing {
+            listed: true,
+            since: Some(Day(0)),
+        },
+    );
+    if player == Player::Clean {
+        w.rules.permit = PermitStatus::Granted { since: Day(0) };
+        for item in [
+            ComplianceItem::RegistrationNumber,
+            ComplianceItem::BusinessSetup,
+            ComplianceItem::FoodHygiene,
+            ComplianceItem::MusicLicence,
+            ComplianceItem::GoodLandlordship,
+        ] {
+            w.rules.compliance.insert(item);
+        }
+        w.house.upgrades.insert(Upgrade::FireSafetyKit);
+    }
+    let party = if player == Player::Clean { 2 } else { 5 };
+    let mut ev = Vec::new();
+    let mut count = 0;
+    for _ in 0..years * 365 {
+        run_day(&mut w, &t, &mut ev, |w| {
+            let today = w.today();
+            w.demand.bookings.retain(|_, b| b.departure() >= today);
+            if today.0 % 6 == 1 {
+                add_booking(
+                    w,
+                    today,
+                    vec![Cents::euros(115); 3],
+                    party,
+                    Channel::PlatformA,
+                );
+            }
+            if player == Player::Clean {
+                let open: Vec<_> = w
+                    .rules
+                    .complaints
+                    .iter()
+                    .filter(|c| c.resolved.is_none())
+                    .map(|c| c.id)
+                    .collect();
+                let mut e2 = Vec::new();
+                let mut ctx = Ctx::new(&t, w.now(), &mut e2);
+                for id in open {
+                    crate::neighbours::talk(w, &mut ctx, id);
+                }
+            }
+        });
+        count += ev
+            .drain(..)
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    SimEventKind::Rules(RulesEvent::InspectionDone { .. })
+                )
+            })
+            .count() as u32;
+    }
+    (count, w)
+}
+
+/// Mean years between inspections over `seeds` seeds of `years` years each.
+fn years_per_inspection(seeds: u64, years: u32, player: Player) -> f64 {
+    let total: u32 = (1..=seeds).map(|s| inspections(s, years, player).0).sum();
+    (seeds as f64 * years as f64) / total.max(1) as f64
+}
+
+/// RUL-1 acceptance: a clean player sees ~1 inspection per 4–5 years over 500 seeds; a
+/// careless one several a year.
+#[test]
+fn inspection_frequency_clean_vs_careless() {
+    let clean = years_per_inspection(500, 5, Player::Clean);
+    let careless = 1.0 / years_per_inspection(500, 5, Player::Careless);
+    println!("clean: one inspection per {clean:.2} years; careless: {careless:.2} per year");
+    assert!((4.0..=5.6).contains(&clean), "clean {clean}");
+    assert!(careless >= 2.0, "careless {careless}");
+}
+
+/// A careless run racks up serious no-permit violations: with no permit to withdraw, the
+/// refusal keeps being extended, and every unpermitted stay is flagged.
+#[test]
+fn careless_player_is_flagged_fined_and_refused() {
+    use sim_core::domain::rules::PermitStatus;
+    let (n, w) = inspections(7, 4, Player::Careless);
+    assert!(n >= 3, "{n} inspections");
+    assert!(w.rules.serious_violations() >= 3);
+    assert!(
+        matches!(w.rules.permit, PermitStatus::Refused { until } if until > w.today()),
+        "{:?}",
+        w.rules.permit
+    );
+    assert!(!w.rules.unpermitted.is_empty());
+    assert!(!w.demand.channels[&Channel::PlatformA].listed, "delisted");
+    assert!(sum(&w, Account::Fines) < Cents::euros(-10_000));
+}
+
+/// A player who cleans up after a bad patch (attitude 10) recovers: no new violations,
+/// attitude back near 60, and inspections slow down again in the third year.
+#[test]
+fn a_player_who_cleans_up_recovers() {
+    let seeds = 50;
+    let mut late = 0;
+    for seed in 1..=seeds {
+        let (_, w) = inspections_from(seed, 3, Player::Clean, 10.0);
+        assert!(w.rules.violations.is_empty());
+        assert!(w.rules.municipality >= 50.0, "M {}", w.rules.municipality);
+        late += w.rules.last_inspection.is_some_and(|d| d.0 >= 2 * 365) as u32;
+    }
+    // Year three's odds are back near the clean 0.004/week (≈19% a year): well under half.
+    assert!(
+        late < seeds as u32 / 2,
+        "{late} of {seeds} inspected in year three"
+    );
 }

@@ -3046,6 +3046,7 @@ dependencies = [
  "narrator-webllm",
  "sim-content",
  "sim-core",
+ "sim-demand",
  "sim-engine",
 ]
 

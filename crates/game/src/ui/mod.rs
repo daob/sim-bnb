@@ -15,6 +15,7 @@ mod pricing;
 mod top_bar;
 
 use crate::driver::GameState;
+use crate::house_view::{self, HouseView};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::PlayerCommand;
@@ -50,6 +51,7 @@ pub fn draw(
     mut contexts: EguiContexts,
     mut game: ResMut<GameState>,
     mut state: Local<UiState>,
+    mut view: ResMut<HouseView>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let mut root = egui::Ui::new(
@@ -62,6 +64,7 @@ pub fn draw(
     let state = &mut *state;
 
     if !state.started {
+        view.hide();
         let mut start = None;
         egui::CentralPanel::default().show(&mut root, |ui| {
             start = new_game::show(ui, &mut state.new_game);
@@ -79,7 +82,12 @@ pub fn draw(
         .show(&mut root, |ui| feed::show(ui, &game));
 
     let mut cmds: Vec<PlayerCommand> = Vec::new();
-    egui::CentralPanel::default().show(&mut root, |ui| {
+    // Management tabs on the left; the house view (UI-3) takes the space in the middle.
+    let full = ctx.viewport_rect().width();
+    let manage = egui::Panel::left("manage")
+        .default_size((full * 0.42).max(420.0))
+        .max_size(full * 0.55);
+    manage.show(&mut root, |ui| {
         ui.horizontal(|ui| {
             for (label, tab) in [
                 ("Inbox", Tab::Inbox),
@@ -114,6 +122,10 @@ pub fn draw(
                 Tab::Money => money::show(ui, &game),
             });
     });
+    if let Some(room) = house_view::area(&mut root, game.engine.world(), &mut view) {
+        state.tab = Tab::House;
+        state.house.select(room);
+    }
 
     for cmd in cmds {
         let outcome = game.submit(cmd.clone());

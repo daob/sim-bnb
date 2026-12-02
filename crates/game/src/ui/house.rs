@@ -18,6 +18,13 @@ pub struct Form {
     selected: Option<RoomId>,
 }
 
+impl Form {
+    /// Open `room`'s details (the house view's click hook).
+    pub fn select(&mut self, room: RoomId) {
+        self.selected = Some(room);
+    }
+}
+
 const ROLES: [(RoomRole, &str); 4] = [
     (RoomRole::Guest, "Guest room"),
     (RoomRole::Shared, "Shared"),

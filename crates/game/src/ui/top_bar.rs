@@ -1,7 +1,9 @@
-//! Top bar: date, time, speed, cash, rating, harmony.
+//! Top bar: date, time, speed, cash, rating, harmony, and the "AI guests" switch.
 
 use crate::driver::{GameState, Speed};
 use bevy_egui::egui;
+use narrator::Source;
+use narrator_webllm::Phase;
 
 /// Draw the top bar.
 pub fn show(ui: &mut egui::Ui, game: &mut GameState) {
@@ -37,5 +39,90 @@ pub fn show(ui: &mut egui::Ui, game: &mut GameState) {
         ui.label(format!("Cash {cash}"));
         ui.label(format!("Rating {rating:.1}"));
         ui.label(format!("Family {harmony:.0}"));
+        ui.separator();
+        ai_guests(ui, game);
     });
+}
+
+/// "AI guests" switch with model status and download progress (NAR-2). Off by default: the
+/// model is a large one-time download, and the game is complete with templates.
+fn ai_guests(ui: &mut egui::Ui, game: &mut GameState) {
+    let backend = game.narrator.backend();
+    let mut on = backend.is_enabled();
+    let phase = backend.phase().clone();
+    let writing = backend.inflight() > 0;
+    let toggle = ui
+        .checkbox(&mut on, "AI guests")
+        .on_hover_ui(|ui| ai_details(ui, game));
+    if toggle.changed() {
+        let backend = game.narrator.backend_mut();
+        if on {
+            backend.enable();
+        } else {
+            backend.disable();
+        }
+    }
+    match phase {
+        Phase::Off => {}
+        Phase::Detecting => {
+            ui.weak("checking GPU…");
+        }
+        Phase::Loading { pct, text } => {
+            ui.add(
+                egui::ProgressBar::new(f32::from(pct) / 100.0)
+                    .desired_width(110.0)
+                    .text(format!("model {pct}%")),
+            )
+            .on_hover_text(text);
+        }
+        Phase::Ready { .. } if game.gpu.paused() => {
+            ui.weak("paused (frame rate)");
+        }
+        Phase::Ready { .. } => {
+            ui.weak(if writing { "writing…" } else { "ready" });
+        }
+        Phase::Unavailable { reason } => {
+            ui.weak("templates only").on_hover_text(reason);
+        }
+    }
+}
+
+/// Hover details: model, tier and the numbers for the manual test plan.
+fn ai_details(ui: &mut egui::Ui, game: &GameState) {
+    let backend = game.narrator.backend();
+    ui.label("Guests write their own reviews and messages with a small AI model that runs on your GPU. Off: hand-written templates.");
+    match backend.phase() {
+        Phase::Ready { model } => {
+            ui.label(format!("Model: {model}"));
+        }
+        Phase::Loading { text, .. } => {
+            ui.label(text.as_str());
+        }
+        Phase::Unavailable { reason } => {
+            ui.label(format!("Not available: {reason}"));
+        }
+        Phase::Off | Phase::Detecting => {}
+    }
+    let s = backend.stats();
+    if s.jobs > 0 {
+        let model_texts = game
+            .narrator
+            .store()
+            .texts
+            .values()
+            .filter(|t| matches!(t.source, Source::Model(_)))
+            .count();
+        let fallback = 100.0 * (1.0 - model_texts as f64 / f64::from(s.jobs)).max(0.0);
+        ui.label(format!(
+            "{} texts sent to the model, {model_texts} used, fallback {fallback:.0}%",
+            s.jobs
+        ));
+        ui.label(format!(
+            "{:.2} s per job on average ({} replies, {} errors, {} retries)",
+            s.avg_s(),
+            s.replies,
+            s.errors,
+            s.submissions - s.jobs
+        ));
+    }
 }

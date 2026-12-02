@@ -4,15 +4,11 @@
 use sim_core::domain::guests::BookingStatus;
 use sim_core::domain::house::{FurnishItem, HouseEvent, HouseSystem, RoomRole, Tier, Upgrade};
 use sim_core::ids::RoomId;
+use sim_core::math::clamp_finite;
 use sim_core::{Account, Cents, CommandOutcome, Ctx, SimEventKind, World};
 
 fn reject(key: &str) -> CommandOutcome {
     CommandOutcome::Rejected(key.into())
-}
-
-/// True if paying `cost` keeps cash at or above the overdraft limit (GDD "Cash and failure").
-pub fn can_afford(world: &World, ctx: &Ctx, cost: Cents) -> bool {
-    world.cash() - cost >= ctx.tuning.finance.overdraft_limit
 }
 
 /// B&B area if `room` had counted area `new_counted` instead of its current one.
@@ -88,7 +84,7 @@ pub fn furnish(
     if !house_wide && world.house.room(room).is_none() {
         return reject("unknown_room");
     }
-    if !can_afford(world, ctx, cost) {
+    if !world.can_afford(cost, &ctx.tuning.finance) {
         return reject("insufficient_funds");
     }
     if house_wide {
@@ -150,7 +146,7 @@ pub fn buy_upgrade(
                 return no;
             }
         }
-        if !can_afford(world, ctx, cost) {
+        if !world.can_afford(cost, &ctx.tuning.finance) {
             return reject("insufficient_funds");
         }
         if let Some(r) = world.house.room_mut(id) {
@@ -169,7 +165,7 @@ pub fn buy_upgrade(
         } else if world.house.has_upgrade(upgrade) {
             return reject("already_owned");
         }
-        if !can_afford(world, ctx, cost) {
+        if !world.can_afford(cost, &ctx.tuning.finance) {
             return reject("insufficient_funds");
         }
         match upgrade {
@@ -178,7 +174,7 @@ pub fn buy_upgrade(
                 // The kit includes new detectors.
                 let fresh = ctx.tuning.house.replace_condition;
                 if let Some(s) = world.house.systems.get_mut(&HouseSystem::SmokeDetectors) {
-                    s.condition = fresh.clamp(0.0, 100.0);
+                    s.condition = clamp_finite(fresh, 0.0, 100.0, s.condition);
                     s.broken_since = None;
                 }
             }

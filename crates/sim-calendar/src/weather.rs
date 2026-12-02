@@ -17,6 +17,7 @@
 
 use rand_core::RngCore;
 use sim_core::domain::calendar::{CalendarState, CalendarTuning, Weather};
+use sim_core::math::clamp_finite;
 use sim_core::rng::{normal, unit};
 use sim_core::time::Date;
 
@@ -56,11 +57,7 @@ pub fn roll_day(
     let rho = t.temp_autocorr.clamp(0.0, 0.99);
     let z = rho * gen_state.anomaly + (1.0 - rho * rho).sqrt() * eps;
     // Keep the anomaly finite and sane even with odd tuning.
-    gen_state.anomaly = if z.is_finite() {
-        z.clamp(-6.0, 6.0)
-    } else {
-        0.0
-    };
+    gen_state.anomaly = clamp_finite(z, -6.0, 6.0, 0.0);
     let temp_max_c = t.temp_mean_c[m] + t.temp_sd_c[m].max(0.0) * gen_state.anomaly;
 
     let rain_mm = if rain_u < t.rain_chance[m].clamp(0.0, 1.0) {
@@ -71,11 +68,7 @@ pub fn roll_day(
         0.0
     };
 
-    let wind_bft = if wind.is_finite() {
-        wind.round().clamp(0.0, 12.0) as u8
-    } else {
-        0
-    };
+    let wind_bft = clamp_finite(wind.round(), 0.0, 12.0, 0.0) as u8;
 
     gen_state.hot_streak = if is_hot(t, temp_max_c) {
         gen_state.hot_streak.saturating_add(1)

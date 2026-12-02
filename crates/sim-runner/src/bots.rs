@@ -2,7 +2,8 @@
 
 use crate::Bot;
 use sim_core::domain::guests::{Channel, DemandCommand};
-use sim_core::domain::house::{FurnishItem, HouseCommand, RoomRole, Tier};
+use sim_core::domain::house::{FurnishItem, HouseCommand, RoomRole, Tier, Upgrade};
+use sim_core::domain::rules::{ComplianceItem, RulesCommand};
 use sim_core::money::Cents;
 use sim_core::{PlayerCommand, World};
 
@@ -24,7 +25,9 @@ const STARTER_FURNISHING: [FurnishItem; 3] =
     [FurnishItem::Bed, FurnishItem::Linen, FurnishItem::Decor];
 
 /// Converts the attic on day 0, furnishes it (good bed, linen and decor), prices it at
-/// €105/€125, lists on platform A, and accepts every request.
+/// €105/€125, does the paperwork a legal B&B needs (registration number, food hygiene,
+/// fire-safety kit, permit application), lists on platform A, and accepts every request
+/// once the permit is granted.
 #[derive(Debug, Default)]
 pub struct StarterBot {
     set_up: bool,
@@ -56,11 +59,26 @@ impl Bot for StarterBot {
                     nightly: Cents::euros(105),
                     weekend: Some(Cents::euros(125)),
                 }));
+                for item in [
+                    ComplianceItem::RegistrationNumber,
+                    ComplianceItem::FoodHygiene,
+                ] {
+                    cmds.push(PlayerCommand::Rules(RulesCommand::Complete(item)));
+                }
+                cmds.push(PlayerCommand::House(HouseCommand::BuyUpgrade {
+                    upgrade: Upgrade::FireSafetyKit,
+                    room: None,
+                }));
+                cmds.push(PlayerCommand::Rules(RulesCommand::ApplyForPermit));
                 cmds.push(PlayerCommand::Demand(DemandCommand::SetChannelListed {
                     channel: Channel::PlatformA,
                     listed: true,
                 }));
             }
+        }
+        // Paid stays before the permit is granted would be illegal.
+        if !world.rules.permitted() {
+            return cmds;
         }
         for r in &world.demand.requests {
             cmds.push(PlayerCommand::Demand(DemandCommand::Accept(r.id)));

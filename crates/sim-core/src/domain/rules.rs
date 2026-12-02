@@ -467,6 +467,9 @@ pub struct RegulationTuning {
     pub attitude_inspection: (f64, f64),
     /// Attitude change per new neighbour complaint (−1).
     pub attitude_per_complaint: f64,
+    /// Daily attitude recovery toward `attitude_ref` while no complaint is open (0.05, about
+    /// +18 a year), so a player who cleans up is not stuck with weekly inspections.
+    pub attitude_recovery_per_day: f64,
     /// Multiplier on complaint effects without good landlordship (GDD: count double).
     pub landlordship_mult: f64,
     /// Goodwill the neighbours drift back to (70) and the drift per day (0.05).
@@ -549,6 +552,7 @@ impl Default for RegulationTuning {
             risky_build_p: 0.01,
             attitude_inspection: (5.0, -5.0),
             attitude_per_complaint: -1.0,
+            attitude_recovery_per_day: 0.05,
             landlordship_mult: 2.0,
             goodwill_baseline: (70.0, 0.05),
             goodwill_per_guest_night: -0.02,

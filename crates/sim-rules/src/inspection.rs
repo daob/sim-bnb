@@ -8,6 +8,7 @@
 //! `inspection_notice_days` ahead. An event card can force a visit through
 //! `world.events.inspection_due`; the visit clears it.
 
+use sim_core::domain::guests::BookingStatus;
 use sim_core::domain::house::{HouseSystem, Upgrade};
 use sim_core::domain::household::clamp_0_100;
 use sim_core::domain::ops::{TaskKind, TaskStatus};
@@ -24,6 +25,21 @@ pub fn is_active(world: &World) -> bool {
     world.house.guest_rooms().next().is_some()
         || world.rules.permit != PermitStatus::None
         || !world.demand.bookings.is_empty()
+}
+
+/// True if the B&B is open for business: a permit is pending or granted, or guests have
+/// stayed since the last inspection. Standing checks (area, fire safety, food hygiene) only
+/// apply then, so an empty, unlisted guest room is not fined.
+fn is_operating(world: &World) -> bool {
+    let since = world.rules.last_inspection;
+    matches!(
+        world.rules.permit,
+        PermitStatus::Applied { .. } | PermitStatus::Granted { .. }
+    ) || world.demand.bookings.values().any(|b| match b.status {
+        BookingStatus::CheckedIn => true,
+        BookingStatus::CheckedOut => since.is_none_or(|s| b.departure() > s),
+        _ => false,
+    })
 }
 
 /// True if the B&B floor area is over the cap (only possible with the risky-build toggle).
@@ -119,7 +135,7 @@ pub fn findings(world: &World, t: &Tuning, today: Day) -> Vec<(Rule, u32)> {
     };
     add(Rule::FoodHygiene, missed(TaskKind::HygieneClean).min(1));
     add(Rule::Legionella, missed(TaskKind::LegionellaFlush).min(1));
-    if world.house.guest_rooms().next().is_some() {
+    if world.house.guest_rooms().next().is_some() && is_operating(world) {
         add(Rule::AreaCap, over_area_cap(world, t) as u32);
         let fire_ok = world.house.has_upgrade(Upgrade::FireSafetyKit)
             && !world.house.is_broken(HouseSystem::SmokeDetectors);
@@ -218,9 +234,26 @@ pub fn inspect(world: &mut World, ctx: &mut Ctx, today: Day) {
     }
     let withdraw =
         rules.serious_violations() >= r.withdraw_after_serious as usize || whole_home_repeat;
-    if withdraw && !matches!(rules.permit, PermitStatus::Withdrawn { .. }) {
-        rules.permit = PermitStatus::Withdrawn { since: today };
-        events.push(RulesEvent::PermitWithdrawn);
+    if withdraw {
+        // Only a granted permit can be withdrawn; without one the refusal is extended.
+        match rules.permit {
+            PermitStatus::Granted { .. } => {
+                rules.permit = PermitStatus::Withdrawn { since: today };
+                events.push(RulesEvent::PermitWithdrawn);
+            }
+            PermitStatus::Withdrawn { .. } => {}
+            PermitStatus::None | PermitStatus::Applied { .. } | PermitStatus::Refused { .. } => {
+                let until = today.plus(r.permit_refusal_days);
+                let until = match rules.permit {
+                    PermitStatus::Refused { until: u } => u.max(until),
+                    _ => until,
+                };
+                if matches!(rules.permit, PermitStatus::Applied { .. }) {
+                    events.push(RulesEvent::PermitDecided { granted: false });
+                }
+                rules.permit = PermitStatus::Refused { until };
+            }
+        }
     }
     rules.evidence.clear();
     rules.nachtregister_gaps = 0;
@@ -389,6 +422,43 @@ mod tests {
         assert_eq!(withdrawals, 1);
         // The second fine was a repeat: €3,000, €4,500, €4,500.
         assert_eq!(sum(&w, Account::Fines), Cents::euros(-12_000));
+    }
+
+    #[test]
+    fn a_permit_never_granted_is_not_withdrawn_but_the_refusal_is_extended() {
+        let t = Tuning::default();
+        let mut w = world(&t);
+        w.rules.permit = PermitStatus::Applied { decision: Day(56) };
+        let mut ev = Vec::new();
+        for day in [10u32, 20, 30] {
+            w.rules.report(Rule::NoPermit, 1);
+            let mut ctx = Ctx::new(&t, w.now(), &mut ev);
+            inspect(&mut w, &mut ctx, Day(day));
+        }
+        assert_eq!(w.rules.serious_violations(), 3);
+        assert_eq!(w.rules.permit, PermitStatus::Refused { until: Day(395) });
+        assert!(
+            !ev.iter()
+                .any(|e| e.kind == SimEventKind::Rules(RulesEvent::PermitWithdrawn))
+        );
+        // After the refusal year the player can apply again.
+        w.clock.now = Day(395).start();
+        let ctx = Ctx::new(&t, w.now(), &mut ev);
+        assert_eq!(
+            crate::permit::apply(&mut w, &ctx),
+            sim_core::CommandOutcome::Applied
+        );
+    }
+
+    #[test]
+    fn an_empty_guest_room_without_a_permit_is_not_fined() {
+        let t = Tuning::default();
+        let mut w = world(&t);
+        w.house.rooms[0].role = RoomRole::Guest;
+        assert!(findings(&w, &t, Day(10)).is_empty(), "not operating yet");
+        w.rules.permit = PermitStatus::Applied { decision: Day(56) };
+        let found: Vec<Rule> = findings(&w, &t, Day(10)).into_iter().map(|f| f.0).collect();
+        assert_eq!(found, vec![Rule::FireSafety, Rule::FoodHygiene]);
     }
 
     #[test]

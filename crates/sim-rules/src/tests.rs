@@ -246,6 +246,11 @@ enum Player {
 /// Inspections over `years` for one seed: a 3-night platform stay arrives every 6 days.
 /// Bookings are added on arrival and dropped after departure to keep the run fast.
 fn inspections(seed: u64, years: u32, player: Player) -> (u32, World) {
+    inspections_from(seed, years, player, 60.0)
+}
+
+/// [`inspections`] starting from municipality attitude `m0`.
+fn inspections_from(seed: u64, years: u32, player: Player, m0: f64) -> (u32, World) {
     use sim_core::domain::guests::ChannelListing;
     use sim_core::domain::house::Upgrade;
     use sim_core::domain::rules::{ComplianceItem, PermitStatus};
@@ -253,6 +258,7 @@ fn inspections(seed: u64, years: u32, player: Player) -> (u32, World) {
     let mut w = world(&t);
     w.rng = sim_core::rng::RngStreams::new(seed);
     w.house.rooms[0].role = RoomRole::Guest;
+    w.rules.municipality = m0;
     w.demand.channels.insert(
         Channel::PlatformA,
         ChannelListing {
@@ -334,16 +340,39 @@ fn inspection_frequency_clean_vs_careless() {
     assert!(careless >= 2.0, "careless {careless}");
 }
 
-/// A careless run racks up serious no-permit violations: the permit is refused, then
-/// withdrawn on the third serious violation, and every unpermitted stay is flagged.
+/// A careless run racks up serious no-permit violations: with no permit to withdraw, the
+/// refusal keeps being extended, and every unpermitted stay is flagged.
 #[test]
-fn careless_player_is_flagged_fined_and_withdrawn() {
+fn careless_player_is_flagged_fined_and_refused() {
     use sim_core::domain::rules::PermitStatus;
-    let (n, w) = inspections(7, 3, Player::Careless);
+    let (n, w) = inspections(7, 4, Player::Careless);
     assert!(n >= 3, "{n} inspections");
     assert!(w.rules.serious_violations() >= 3);
-    assert!(matches!(w.rules.permit, PermitStatus::Withdrawn { .. }));
+    assert!(
+        matches!(w.rules.permit, PermitStatus::Refused { until } if until > w.today()),
+        "{:?}",
+        w.rules.permit
+    );
     assert!(!w.rules.unpermitted.is_empty());
     assert!(!w.demand.channels[&Channel::PlatformA].listed, "delisted");
     assert!(sum(&w, Account::Fines) < Cents::euros(-10_000));
+}
+
+/// A player who cleans up after a bad patch (attitude 10) recovers: no new violations,
+/// attitude back near 60, and inspections slow down again in the third year.
+#[test]
+fn a_player_who_cleans_up_recovers() {
+    let seeds = 50;
+    let mut late = 0;
+    for seed in 1..=seeds {
+        let (_, w) = inspections_from(seed, 3, Player::Clean, 10.0);
+        assert!(w.rules.violations.is_empty());
+        assert!(w.rules.municipality >= 50.0, "M {}", w.rules.municipality);
+        late += w.rules.last_inspection.is_some_and(|d| d.0 >= 2 * 365) as u32;
+    }
+    // Year three's odds are back near the clean 0.004/week (≈19% a year): well under half.
+    assert!(
+        late < seeds as u32 / 2,
+        "{late} of {seeds} inspected in year three"
+    );
 }

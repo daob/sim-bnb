@@ -29,7 +29,8 @@ pub fn complaint_p(per_guest_night: f64, guests: u32, goodwill: f64) -> f64 {
     clamp_finite(p, 0.0, 1.0, 0.0)
 }
 
-/// Day end: goodwill drift and wear, maybe a new complaint, and lapsing old complaints.
+/// Day end: goodwill drift and wear, maybe a new complaint, the municipality's slow
+/// recovery while no complaint is open, and lapsing old complaints.
 pub fn daily(world: &mut World, ctx: &mut Ctx, today: Day) {
     let r = &ctx.tuning.rules.regulation;
     let guests = world.demand.guests_on(today);
@@ -51,6 +52,12 @@ pub fn daily(world: &mut World, ctx: &mut Ctx, today: Day) {
             let kind = r.complaint_kinds[k].clone();
             open(world, ctx, kind, severity, today);
         }
+    }
+
+    let m = world.rules.municipality;
+    if world.rules.open_complaints() == 0 && m < r.attitude_ref {
+        world.rules.municipality =
+            clamp_0_100((m + r.attitude_recovery_per_day).min(r.attitude_ref));
     }
 
     let expire = r.complaint_expire_days as i64;

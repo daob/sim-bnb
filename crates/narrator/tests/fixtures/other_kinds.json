@@ -1,0 +1,361 @@
+[
+  {
+    "name": "message_parking",
+    "card": {
+      "GuestMessage": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Ilse",
+          "archetype": "Business",
+          "lang": "Nl",
+          "party": 1,
+          "wishlist": []
+        },
+        "topic": "Parking"
+      }
+    },
+    "good": [
+      {
+        "body": "Hi! Ilse here. We are coming by car on Friday. Is there a place to park near the house? Thanks!"
+      }
+    ],
+    "bad": [
+      {
+        "body": "Hi, this is Ilse and my husband Pieter. Where can we park?",
+        "expect": "unknown_name"
+      },
+      {
+        "body": "Hi! Ilse here. We are coming by car on Friday and we were wondering whether there is a place to park near the house, or maybe a garage close by, because we have heard that parking can be hard around Amsterdam and we would love some advice. Thanks!",
+        "expect": "too_long"
+      }
+    ]
+  },
+  {
+    "name": "message_diet",
+    "card": {
+      "GuestMessage": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Lucas",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "topic": "Diet"
+      }
+    },
+    "good": [
+      {
+        "body": "Hello, Lucas here. I keep a special diet. Could breakfast work for me? Happy to bring something if that helps."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Topic: diet. Hello, Lucas here.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "bio_first_trip",
+    "card": {
+      "GuestBio": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Felix",
+          "archetype": "CitySightseer",
+          "lang": "De",
+          "party": 2,
+          "wishlist": [
+            "Rijksmuseum",
+            "VanGogh"
+          ]
+        },
+        "beats": [
+          "first_trip_abroad",
+          "new_job"
+        ]
+      }
+    },
+    "good": [
+      {
+        "body": "Felix is on his first trip abroad, here to see the city with a friend. He just started a new job and wants to celebrate. On his list: the Rijksmuseum and the Van Gogh Museum."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Felix is 27 and loves museums.",
+        "expect": "digits"
+      },
+      {
+        "body": "Felix grew up in Hamburg and loves museums.",
+        "expect": "unknown_name"
+      }
+    ]
+  },
+  {
+    "name": "breakfast_cheerful",
+    "card": {
+      "BreakfastChat": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Lena",
+          "archetype": "Romantic",
+          "lang": "De",
+          "party": 2,
+          "wishlist": []
+        },
+        "beat": "anniversary",
+        "mood": 0.85,
+        "season": "Summer"
+      }
+    },
+    "good": [
+      {
+        "body": "Good morning! We slept so well. It is our anniversary today, so this breakfast feels extra special."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Morning. This is the worst coffee ever, horrible.",
+        "expect": "sentiment"
+      }
+    ]
+  },
+  {
+    "name": "breakfast_low",
+    "card": {
+      "BreakfastChat": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Greg",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "beat": "missed_train",
+        "mood": 0.15,
+        "season": "Winter"
+      }
+    },
+    "good": [
+      {
+        "body": "Morning. I missed my train yesterday, so I am a bit tired. Just coffee for now, thanks."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Good morning! What a perfect, wonderful day!",
+        "expect": "sentiment"
+      }
+    ]
+  },
+  {
+    "name": "tip_to_centre",
+    "card": {
+      "TipAnswer": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Emma",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "tip": "to_centre",
+        "facts": [
+          "Diemen station is about 10 minutes' walk from the house.",
+          "Trains to Amsterdam Centraal take about 20 minutes."
+        ]
+      }
+    },
+    "good": [
+      {
+        "body": "Easy! Diemen station is about 10 minutes' walk from here, and trains to Amsterdam Centraal take about 20 minutes."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Take tram 9 from the station; it takes 35 minutes.",
+        "expect": "digits"
+      },
+      {
+        "body": "Take the train from Diemen Zuid to Amsterdam Centraal.",
+        "expect": "unknown_name"
+      }
+    ]
+  },
+  {
+    "name": "tip_anne_frank",
+    "card": {
+      "TipAnswer": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Chloe",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "tip": "anne_frank",
+        "facts": [
+          "Anne Frank House tickets sell out weeks ahead in busy seasons."
+        ]
+      }
+    },
+    "good": [
+      {
+        "body": "Book early! Anne Frank House tickets sell out weeks ahead in busy seasons."
+      }
+    ],
+    "bad": [
+      {
+        "body": "Just ask the hotel concierge for Anne Frank House tickets.",
+        "expect": "invented"
+      }
+    ]
+  },
+  {
+    "name": "family_teen_privacy",
+    "card": {
+      "FamilyLine": {
+        "role": "Teen",
+        "name": "Sanne",
+        "need": "Privacy",
+        "mood": 0.2
+      }
+    },
+    "good": [
+      {
+        "body": "Sanne sighs: \"Can I have the bathroom to myself for once?\""
+      }
+    ],
+    "bad": [
+      {
+        "body": "Sanne: \"Ugh, these bloody guests again.\"",
+        "expect": "profanity"
+      },
+      {
+        "body": "Sanne sighs: \"Can I please have the bathroom to myself for once, because every single morning there is a guest in there and I am always late for school now.\"",
+        "expect": "too_long"
+      }
+    ]
+  },
+  {
+    "name": "event_boiler",
+    "card": {
+      "EventFlavour": {
+        "card": "boiler_hiccup",
+        "option": "call_plumber",
+        "names": [
+          "Ilse"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "The boiler sulks",
+        "body": "The boiler gave up halfway through a shower. A plumber came over and had it running again by lunch. Ilse took it in good humour."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Boiler trouble",
+        "body": "Plumber Henk fixed it before lunch.",
+        "expect": "unknown_name"
+      },
+      {
+        "title": "boiler_hiccup",
+        "body": "The boiler stopped. A plumber fixed it.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "letter_municipality_fine",
+    "card": {
+      "Letter": {
+        "from": "municipality",
+        "subject": "noise_complaint",
+        "fine_euros": 250
+      }
+    },
+    "good": [
+      {
+        "title": "About the noise",
+        "body": "Dear host, the municipality of Diemen has received a complaint about noise from your guests. We must issue a fine of €250. Please keep the evenings quiet. Kind regards."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Fine",
+        "body": "Dear host, we must issue a fine of €500. Kind regards.",
+        "expect": "digits"
+      },
+      {
+        "title": "Fine",
+        "body": "Dear host, under article 12 we must issue a fine of €250.",
+        "expect": "digits"
+      }
+    ]
+  },
+  {
+    "name": "letter_neighbour_no_fine",
+    "card": {
+      "Letter": {
+        "from": "neighbour",
+        "subject": "noise_complaint",
+        "fine_euros": null
+      }
+    },
+    "good": [
+      {
+        "title": "A friendly word",
+        "body": "Dear neighbour, your guests had a lively evening last night. We love a party, but perhaps a little quieter after ten? Warm wishes from next door."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Noise",
+        "body": "Dear neighbour, what the hell were your guests doing?",
+        "expect": "profanity"
+      }
+    ]
+  },
+  {
+    "name": "epilogue_year_one",
+    "card": {
+      "Epilogue": {
+        "year": 1,
+        "parts": [
+          80,
+          45,
+          70,
+          60,
+          90
+        ],
+        "highlights": [
+          "first_superb_review",
+          "keukenhof_trip"
+        ]
+      }
+    },
+    "good": [
+      {
+        "body": "The first year at the B&B is over. Money came in steadily, the paperwork was in order, and guests left kind words. The family had to make room, and their patience wore thin at times. A trip to Keukenhof was a highlight."
+      }
+    ],
+    "bad": [
+      {
+        "body": "In year 1 we earned €12,000 and the family was happy.",
+        "expect": "digits"
+      },
+      {
+        "body": "It was a good year. It was a good year.",
+        "expect": "repeated"
+      }
+    ]
+  }
+]

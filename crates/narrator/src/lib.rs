@@ -15,6 +15,7 @@
 //! WebLLM backend lives in `narrator-webllm`.
 
 pub mod harness;
+pub mod lexicon;
 pub mod prompt;
 pub mod schema;
 pub mod templates;

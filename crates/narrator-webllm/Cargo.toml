@@ -9,6 +9,26 @@ publish.workspace = true
 
 [dependencies]
 narrator.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sim-core.workspace = true
+
+# Browser glue. Only compiled for wasm, so native builds and tests never see it.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "console",
+    "ErrorEvent",
+    "Event",
+    "Location",
+    "MessageEvent",
+    "Navigator",
+    "StorageManager",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+] }
 
 [lints]
 workspace = true

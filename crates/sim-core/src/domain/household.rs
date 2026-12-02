@@ -279,6 +279,7 @@ pub enum HouseholdEvent {
 
 /// Household tuning (GDD "Energy and stress", "Needs").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HouseholdTuning {
     /// Energy lost per hour of physical work.
     pub energy_per_hour_physical: f64,

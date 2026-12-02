@@ -43,7 +43,8 @@ narrator-webllm = { path = "crates/narrator-webllm" }
 
 # External crates. Add new ones here, then use `foo.workspace = true` in the crate.
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+libm = "0.2.16"
 ron = "0.12"
 rand_core = "0.9"
 rand_chacha = { version = "0.9", features = ["serde"] }
@@ -79,4 +80,4 @@ codegen-units = 1
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
-strip = "debuginfo"
+strip = true

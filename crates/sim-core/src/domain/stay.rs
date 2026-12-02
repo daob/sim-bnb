@@ -294,6 +294,7 @@ pub enum StayEvent {
 
 /// Stay and review tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StayTuning {
     /// Base review chance (0.40).
     pub review_chance: f64,
@@ -301,8 +302,8 @@ pub struct StayTuning {
     pub review_extreme_bonus: f64,
     /// Extra chance when asked: 0.10.
     pub review_asked_bonus: f64,
-    /// Bayesian prior mean (8.0 Normal).
-    pub prior_mean: f64,
+    /// Bayesian prior mean per difficulty (Cosy 8.5, Normal 8.0, Realistic 7.5).
+    pub prior_mean: [f64; 3],
     /// Prior weight in reviews (5).
     pub prior_weight: f64,
     /// Months after which reviews count half (24).
@@ -325,7 +326,7 @@ impl Default for StayTuning {
             review_chance: 0.40,
             review_extreme_bonus: 0.25,
             review_asked_bonus: 0.10,
-            prior_mean: 8.0,
+            prior_mean: [8.5, 8.0, 7.5],
             prior_weight: 5.0,
             half_weight_after_days: 730,
             noise_sd: (0.3, 0.4),

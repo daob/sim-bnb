@@ -71,10 +71,7 @@ impl RngStreams {
     pub fn new(seed: u64) -> Self {
         let streams = StreamId::ALL
             .iter()
-            .map(|&id| {
-                let s = splitmix64(seed ^ splitmix64(id as u64 + 1));
-                (id, ChaCha8Rng::seed_from_u64(s))
-            })
+            .map(|&id| (id, stream_rng(seed, id)))
             .collect();
         RngStreams { seed, streams }
     }
@@ -86,10 +83,16 @@ impl RngStreams {
 
     /// Mutable access to one stream.
     pub fn stream(&mut self, id: StreamId) -> &mut ChaCha8Rng {
+        let seed = self.seed;
         self.streams
             .entry(id)
-            .or_insert_with(|| ChaCha8Rng::seed_from_u64(splitmix64(id as u64)))
+            .or_insert_with(|| stream_rng(seed, id))
     }
+}
+
+/// The generator for one stream of one game.
+fn stream_rng(seed: u64, id: StreamId) -> ChaCha8Rng {
+    ChaCha8Rng::seed_from_u64(splitmix64(seed ^ splitmix64(id as u64 + 1)))
 }
 
 /// SplitMix64 finaliser, used to derive independent seeds.
@@ -120,20 +123,22 @@ pub fn range_inclusive(rng: &mut impl RngCore, lo: i64, hi: i64) -> i64 {
     if hi <= lo {
         return lo;
     }
-    let span = (hi - lo) as u64 + 1;
-    lo + (rng.next_u64() % span) as i64
+    // Lemire's multiply-shift: no modulo, no overflow on the full i64 range.
+    let span = (hi as i128 - lo as i128 + 1) as u128;
+    let x = ((rng.next_u64() as u128 * span) >> 64) as i128;
+    (lo as i128 + x) as i64
 }
 
 /// Normal sample (Box–Muller; consumes two draws).
 pub fn normal(rng: &mut impl RngCore, mean: f64, sd: f64) -> f64 {
     let u1 = unit(rng).max(f64::MIN_POSITIVE);
     let u2 = unit(rng);
-    mean + sd * (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+    mean + sd * (-2.0 * crate::math::ln(u1)).sqrt() * crate::math::cos(std::f64::consts::TAU * u2)
 }
 
 /// Log-normal sample with the given log-space mean `mu` and sd `sigma`.
 pub fn lognormal(rng: &mut impl RngCore, mu: f64, sigma: f64) -> f64 {
-    normal(rng, mu, sigma).exp()
+    crate::math::exp(normal(rng, mu, sigma))
 }
 
 /// Poisson sample (Knuth; fine for the small rates the game uses, λ < 30).
@@ -141,7 +146,7 @@ pub fn poisson(rng: &mut impl RngCore, lambda: f64) -> u32 {
     if lambda <= 0.0 {
         return 0;
     }
-    let l = (-lambda).exp();
+    let l = crate::math::exp(-lambda);
     let mut k = 0u32;
     let mut p = 1.0;
     loop {
@@ -214,6 +219,7 @@ mod tests {
             assert!((2.0..3.0).contains(&u));
             let k = range_inclusive(&mut r, 1, 4);
             assert!((1..=4).contains(&k));
+            let _ = range_inclusive(&mut r, i64::MIN, i64::MAX);
         }
         let mean = (0..20_000)
             .map(|_| poisson(&mut r, 3.0) as f64)

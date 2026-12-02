@@ -231,6 +231,7 @@ pub enum RulesEvent {
 
 /// Rules and tax tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RulesTuning {
     /// Permit fee (placeholder €400) and decision time in days (~56).
     pub permit: (Cents, u32),
@@ -242,8 +243,9 @@ pub struct RulesTuning {
     pub kor: (Cents, Cents),
     /// VAT on rooms and breakfast in basis points (2100, 900).
     pub vat_bp: (i64, i64),
-    /// Income tax brackets as (upper bound in euros, rate bp); last bound is i64::MAX.
-    pub income_brackets: Vec<(i64, i64)>,
+    /// Income tax brackets for 2026 as (upper bound of taxable income, rate bp); the last
+    /// bound is `Cents(i64::MAX)`. Source: docs/research.md (35.75% / 37.56% / 49.50%).
+    pub income_brackets: Vec<(Cents, i64)>,
     /// Health contribution bp (485).
     pub health_bp: i64,
     /// MKB profit exemption bp (1270).
@@ -267,7 +269,11 @@ impl Default for RulesTuning {
             fines: (e(1500), e(9000), 1.5),
             kor: (e(20_000), e(16_000)),
             vat_bp: (2100, 900),
-            income_brackets: vec![(38_441, 3575), (76_817, 3756), (i64::MAX, 4950)],
+            income_brackets: vec![
+                (e(38_883), 3575),
+                (e(78_426), 3756),
+                (Cents(i64::MAX), 4950),
+            ],
             health_bp: 485,
             mkb_bp: 1270,
             self_employed_deduction: (e(1200), 1225.0),

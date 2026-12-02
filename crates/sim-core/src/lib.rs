@@ -14,6 +14,7 @@
 //! * [`narration`]: the facts-only cards the simulation hands to the narrator.
 //! * [`subsystem`]: the [`Subsystem`] trait each feature crate implements.
 //! * [`hash`]: stable state hashing for determinism tests.
+//! * [`math`]: deterministic `ln`/`exp`/`pow`/`cos` (use these, not the `f64` methods).
 //!
 //! Golden rule: the simulation decides every number; the narrator only writes text.
 //! Nothing in this crate may read the wall clock, the OS RNG or iterate a `HashMap`.
@@ -23,6 +24,7 @@ pub mod domain;
 pub mod event;
 pub mod hash;
 pub mod ids;
+pub mod math;
 pub mod money;
 pub mod narration;
 pub mod rng;

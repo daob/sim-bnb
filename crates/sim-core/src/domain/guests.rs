@@ -187,8 +187,8 @@ pub struct BookingRequest {
     pub nights: u32,
     /// Channel it came through.
     pub channel: Channel,
-    /// Nightly price the guest saw.
-    pub nightly_price: Cents,
+    /// Price per night as quoted (weekday/weekend prices differ), index 0 = arrival night.
+    pub prices: Vec<Cents>,
     /// Guest's willingness to pay per night (hidden from the UI; used for counter-offers).
     pub wtp: Cents,
     /// When the request lapses if not answered.
@@ -269,8 +269,10 @@ pub struct Booking {
     pub party: u8,
     /// Channel.
     pub channel: Channel,
-    /// Agreed nightly price (VAT-inclusive when off KOR).
-    pub nightly_price: Cents,
+    /// Agreed price per night, index 0 = arrival night (VAT-inclusive when off KOR).
+    pub prices: Vec<Cents>,
+    /// Extras sold for this stay (bike hire, late checkout), the GDD's E term.
+    pub extras: Cents,
     /// Policy at booking time.
     pub policy: CancellationPolicy,
     /// Status.
@@ -292,9 +294,26 @@ impl Booking {
     pub fn covers_night(&self, day: Day) -> bool {
         day >= self.arrival && day < self.departure()
     }
-    /// Total room price.
+    /// Price of the night starting `day`, if the booking covers it.
+    pub fn price_on(&self, day: Day) -> Option<Cents> {
+        if !self.covers_night(day) {
+            return None;
+        }
+        self.prices
+            .get(self.arrival.days_until(day) as usize)
+            .copied()
+    }
+    /// Total room price (all nights, without extras).
     pub fn total(&self) -> Cents {
-        self.nightly_price * self.nights as i64
+        self.prices.iter().copied().sum()
+    }
+    /// Average nightly price (for value scoring and display).
+    pub fn average_nightly(&self) -> Cents {
+        if self.prices.is_empty() {
+            Cents::ZERO
+        } else {
+            Cents(self.total().0 / self.prices.len() as i64)
+        }
     }
 }
 
@@ -530,6 +549,7 @@ pub struct ChannelSpec {
 
 /// Demand tuning (GDD "Demand and booking model").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DemandTuning {
     /// Base request rate per open room per day (1.1).
     pub base_rate: f64,

@@ -144,7 +144,8 @@ Everything else: emit an event or add a helper on the owning state type, and say
     condition directly for now (OPS-1 later turns it into a task).
   - Nightly cleanliness decay and bed wear (−1 condition per 10 occupied nights).
   - Fact-tag notes for open stays: `ColdShower` (boiler broken), `WeakWifi` (attic without mesh).
-- **Interfaces:** `HouseState::area_used()`, `area_cap()`; `Room::quality()` stays the q formula.
+- **Interfaces:** adds `HouseState::area_used()` and `area_cap(&HouseTuning)` (new helpers in
+  `domain/house.rs`); `Room::quality()` stays the q formula.
 - **Acceptance:** 124 m² house → cap 37.2 m²; converting attic (15) + small bedroom (11) with a
   shared bathroom (3 counted) fits, a third room does not. With monthly maintenance, boiler
   failures ≈ 1 per 3 years over 200 seeds; without ≈ 1 per year (±30%). Property test:
@@ -181,7 +182,8 @@ Everything else: emit an event or add a helper on the owning state type, and say
     lead time → arrival, segment, traits, special need, 1–3 wishlist items (Keukenhof only
     mid-March–mid-May), name from `sim_content::names`, guest on `StreamId::Guests`.
   - WTP ~ LogNormal(ln(P_ref · q · (1 + 0.06 (r − 8)) · E^0.5), 0.2); request books only if price
-    ≤ WTP × policy acceptance × channel acceptance. Party > `max_guests` or a night over the cap
+    ≤ WTP × policy acceptance × channel acceptance. Quote one price per night
+    (`BookingRequest::prices`: weekend price on Fri/Sat nights) and compare the average to WTP. Party > `max_guests` or a night over the cap
     or blocked/closed → no request.
   - Inbox: requests that pass go to `demand.requests` with a 24 h TTL; commands Accept, Decline,
     CounterOffer (accepted if ≤ WTP). Accept creates a `Booking` (status Confirmed), checks the
@@ -201,7 +203,7 @@ Everything else: emit an event or add a helper on the owning state type, and say
 - **Scope:**
   - Household flows on month end: partner income, household costs, host part-time income
     (opening choice), fixed business costs, channel manager fee.
-  - Nightly revenue: for each booking checked in for tonight post room revenue
+  - Nightly revenue: for each booking checked in for tonight post `Booking::price_on(today)` as room revenue
     (`RoomRevenue`), platform/payment fee by channel, tourist tax collected (guests × €3.39 as a
     liability, posted as `TouristTaxCollected`), utilities (€4, €6 Nov–Mar). Cancellation payouts
     and no-show charges post here too when DEM-2 sets those statuses.
@@ -210,7 +212,8 @@ Everything else: emit an event or add a helper on the owning state type, and say
     and input VAT on costs; quarterly return posts `Vat` and pays tourist tax.
   - Year end: income tax on business profit with MKB exemption, self-employed deduction at
     ≥1,225 hours (`host.hours_year`), starter deduction year 1, brackets, health contribution,
-    simplified credit.
+    simplified credit. RUL-2 then resets `host.hours_year` (Household runs before Rules in the
+    hook order, so HHD-1 must not reset it).
   - Overdraft: below zero accrues 1%/month interest; below −€2,500 or 60 days overdrawn emits
     `BankMeeting`. `TakeLoan` command at 7%.
 - **Acceptance:** money is conserved (property test: balance = opening + entries). GDD benchmark
@@ -292,7 +295,7 @@ Everything else: emit an event or add a helper on the owning state type, and say
   vs weather, AC), Quiet (noise, insulation, kids, other guests), Amenities, Location (7.5 +
   tips), Value (`clamp(8 + 6 (P_fair − P)/P_fair, 0, 10)`); score = Σ w·q + delights − incidents
   + ε with ε ~ N(0, 0.3 + 0.4·pickiness), peak-end 1.5×; review chance (40% +25 extreme +10
-  asked); publish 1–5 days later; Bayesian rating (prior 8.0 × 5 reviews, >24 months half
+  asked); publish 1–5 days later; Bayesian rating (prior by difficulty, 8.0 on Normal, × 5 reviews, >24 months half
   weight); tiers; review replies; `Review` narration request with 1–3 tags (top highlight, top
   complaint).
 - **Acceptance:** pricing 20% above fair costs 0.15–0.4 points on average (test); careless vs

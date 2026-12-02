@@ -33,6 +33,7 @@ pub struct FinanceState {
 
 /// Finance tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FinanceTuning {
     /// Starting savings (€9,000).
     pub start_cash: Cents,

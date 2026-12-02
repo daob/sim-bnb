@@ -27,14 +27,23 @@ pub struct TextStore {
     pub texts: BTreeMap<NarrationId, Narrated>,
 }
 
+struct Inflight {
+    req: NarrationRequest,
+    attempt: u8,
+    since: u64,
+}
+
 /// The harness around one backend.
 pub struct Narrator<B: NarratorBackend> {
     backend: B,
     store: TextStore,
-    queue: Vec<NarrationRequest>,
-    inflight: BTreeMap<NarrationId, (NarrationRequest, u8)>,
+    queue: Vec<(NarrationRequest, u8)>,
+    inflight: BTreeMap<NarrationId, Inflight>,
+    polls: u64,
     /// Max jobs in flight at once.
     pub max_inflight: usize,
+    /// Polls after which an unanswered job is given up (template stays).
+    pub job_timeout_polls: u64,
 }
 
 impl<B: NarratorBackend> Narrator<B> {
@@ -45,7 +54,9 @@ impl<B: NarratorBackend> Narrator<B> {
             store: TextStore::default(),
             queue: Vec::new(),
             inflight: BTreeMap::new(),
+            polls: 0,
             max_inflight: 2,
+            job_timeout_polls: 60 * 30,
         }
     }
 
@@ -86,7 +97,7 @@ impl<B: NarratorBackend> Narrator<B> {
             },
         );
         if !matches!(self.backend.status(), BackendStatus::Unavailable) {
-            self.queue.push(req);
+            self.queue.push((req, 0));
         }
     }
 
@@ -102,26 +113,48 @@ impl<B: NarratorBackend> Narrator<B> {
         }
     }
 
-    /// Pump: submit queued jobs by priority, collect and validate results.
-    /// Call once per frame.
+    fn is_seen(&self, id: NarrationId) -> bool {
+        self.store.texts.get(&id).is_some_and(|t| t.seen)
+    }
+
+    /// Pump: give up on stale jobs, submit queued jobs by priority (only when the backend is
+    /// ready), collect and validate results. Call once per frame.
     pub fn poll(&mut self) {
-        // Highest priority first, then earliest due; stable for equal keys.
-        self.queue
-            .sort_by(|a, b| b.priority.cmp(&a.priority).then(a.due.cmp(&b.due)));
-        while self.inflight.len() < self.max_inflight && !self.queue.is_empty() {
-            let req = self.queue.remove(0);
-            if self.store.texts.get(&req.id).is_some_and(|t| t.seen) {
-                continue;
-            }
-            self.backend.submit(job_for(&req, 0));
-            self.inflight.insert(req.id, (req, 0));
-        }
+        self.polls += 1;
+        let now = self.polls;
+        let timeout = self.job_timeout_polls;
+        self.inflight.retain(|_, j| now - j.since < timeout);
+
         let model = match self.backend.status() {
-            BackendStatus::Ready { model } | BackendStatus::Busy { model } => model,
-            _ => "unknown".into(),
+            BackendStatus::Ready { model } | BackendStatus::Busy { model } => Some(model),
+            _ => None,
         };
+        if model.is_some() {
+            // Retries first, then highest priority, then earliest due.
+            self.queue.sort_by(|a, b| {
+                b.1.cmp(&a.1)
+                    .then(b.0.priority.cmp(&a.0.priority))
+                    .then(a.0.due.cmp(&b.0.due))
+            });
+            while self.inflight.len() < self.max_inflight && !self.queue.is_empty() {
+                let (req, attempt) = self.queue.remove(0);
+                if self.is_seen(req.id) {
+                    continue;
+                }
+                self.backend.submit(job_for(&req, attempt));
+                self.inflight.insert(
+                    req.id,
+                    Inflight {
+                        req,
+                        attempt,
+                        since: now,
+                    },
+                );
+            }
+        }
+        let model = model.unwrap_or_else(|| "unknown".into());
         for res in self.backend.poll() {
-            let Some((req, attempt)) = self.inflight.remove(&res.id) else {
+            let Some(Inflight { req, attempt, .. }) = self.inflight.remove(&res.id) else {
                 continue;
             };
             let accepted = res
@@ -137,9 +170,9 @@ impl<B: NarratorBackend> Narrator<B> {
                         slot.source = Source::Model(model.clone());
                     }
                 }
-                None if attempt == 0 => {
-                    self.backend.submit(job_for(&req, 1));
-                    self.inflight.insert(req.id, (req, 1));
+                None if attempt == 0 && !self.is_seen(req.id) => {
+                    // Retry goes back through the queue so it respects max_inflight.
+                    self.queue.push((req, 1));
                 }
                 None => {} // keep the template
             }
@@ -235,6 +268,37 @@ mod tests {
             n.text(NarrationId(1)).unwrap().source,
             Source::Model("fake".into())
         );
+    }
+
+    /// A backend that accepts jobs and never answers.
+    struct Silent(usize);
+    impl NarratorBackend for Silent {
+        fn submit(&mut self, _job: NarrationJob) {
+            self.0 += 1;
+        }
+        fn poll(&mut self) -> Vec<NarrationResult> {
+            Vec::new()
+        }
+        fn status(&self) -> BackendStatus {
+            BackendStatus::Ready {
+                model: "silent".into(),
+            }
+        }
+    }
+
+    #[test]
+    fn unanswered_jobs_time_out_and_free_slots() {
+        let mut n = Narrator::new(Silent(0));
+        n.job_timeout_polls = 3;
+        for id in 1..=4 {
+            n.request(review_req(id));
+        }
+        n.poll();
+        assert_eq!(n.backend().0, 2, "max_inflight caps submissions");
+        for _ in 0..4 {
+            n.poll();
+        }
+        assert_eq!(n.backend().0, 4, "slots freed after timeout");
     }
 
     #[test]

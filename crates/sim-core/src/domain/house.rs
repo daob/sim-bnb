@@ -316,6 +316,7 @@ pub struct SystemSpec {
 
 /// House tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HouseTuning {
     /// B&B area cap as share of the house (0.30).
     pub area_cap_share: f64,

@@ -59,6 +59,9 @@ and the headless hash check). To keep it that way:
 - **No wall clock, no OS randomness.** Time is `world.clock`; randomness comes only from
   `world.rng.stream(StreamId::YourFeature)` and the helpers in `sim_core::rng`.
 - **Use your own RNG stream** so your changes do not reshuffle other features.
+- **Use `sim_core::math` for `ln`, `exp`, `pow`, `cos`, `sin`.** The `f64` methods round
+  differently on native and wasm; clippy bans them. `+ - * / sqrt` are fine.
+- **Floats in state must be finite.** Clamp moods and scores; never store NaN or infinity.
 - **Money is `Cents` (i64).** Rates use basis points (`Cents::mul_bp`). Floats are fine for
   moods, demand curves and scores, never for the ledger.
 - **The engine decides, the narrator narrates.** Nothing from `narrator` ever writes to `World`.

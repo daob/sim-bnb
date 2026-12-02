@@ -197,8 +197,7 @@ pub struct LedgerEntry {
 pub struct Ledger {
     /// Opening cash.
     pub opening: Cents,
-    /// All posted lines, in posting order.
-    pub entries: Vec<LedgerEntry>,
+    entries: Vec<LedgerEntry>,
     balance: Cents,
 }
 
@@ -221,6 +220,11 @@ impl Ledger {
             amount,
             memo: memo.into(),
         });
+    }
+
+    /// All posted lines, in posting order (read-only: post with [`Ledger::post`]).
+    pub fn entries(&self) -> &[LedgerEntry] {
+        &self.entries
     }
 
     /// Current cash.

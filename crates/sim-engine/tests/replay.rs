@@ -61,6 +61,15 @@ fn replay_from_log_matches() {
 }
 
 #[test]
+fn replay_stops_at_until() {
+    let a = scripted(5);
+    let until = sim_core::Day(1).start();
+    let b = Engine::replay(config(5), Tuning::default(), a.command_log(), until);
+    assert_eq!(b.world().now(), until);
+    assert_eq!(b.command_log().len(), 1);
+}
+
+#[test]
 fn different_seed_different_game() {
     assert_ne!(scripted(1).state_hash(), scripted(2).state_hash());
 }
@@ -68,9 +77,9 @@ fn different_seed_different_game() {
 #[test]
 fn save_load_continue_matches() {
     let mut a = scripted(9);
-    let json = save::to_json(a.world(), a.command_log()).expect("save");
+    let json = save::to_json(a.world(), a.command_log(), a.tuning()).expect("save");
     let s = save::from_json(&json).expect("load");
-    let mut b = Engine::from_save(s.world, s.log, Tuning::default());
+    let mut b = Engine::from_save(s.world, s.log, s.tuning);
     a.run_days(30);
     b.run_days(30);
     assert_eq!(a.state_hash(), b.state_hash());

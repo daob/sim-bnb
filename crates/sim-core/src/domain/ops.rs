@@ -219,6 +219,7 @@ pub enum OpsEvent {
 
 /// Ops tuning: task durations in minutes and help costs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct OpsTuning {
     /// Breakfast base minutes.
     pub breakfast_base_min: u32,

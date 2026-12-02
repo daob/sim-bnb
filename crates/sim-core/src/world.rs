@@ -51,7 +51,7 @@ impl Default for NewGameConfig {
 }
 
 /// All simulation state.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct World {
     /// Save format version ([`crate::SAVE_VERSION`]).
     pub version: u32,
@@ -83,8 +83,18 @@ pub struct World {
     pub events: EventsState,
     /// Campaign and Life score (sim-engine).
     pub progress: ProgressState,
-    /// Narration requests waiting for the narrator.
+    /// Narration requests waiting for the narrator. Transient: not saved, not hashed, not
+    /// compared. The engine hands them to the frontend; ids are allocated from `ids`, which
+    /// is saved, so they stay stable across replays.
+    #[serde(skip)]
     pub narration: NarrationOutbox,
+}
+
+impl PartialEq for World {
+    /// Compares saved state only (everything except the transient narration outbox).
+    fn eq(&self, other: &World) -> bool {
+        serde_json::to_string(self).ok() == serde_json::to_string(other).ok()
+    }
 }
 
 impl World {
@@ -183,6 +193,22 @@ mod tests {
         assert_eq!(w, back);
         assert_eq!(w.state_hash(), back.state_hash());
         assert_eq!(w.cash(), Cents::euros(9000));
+    }
+
+    #[test]
+    fn floats_roundtrip_exactly() {
+        let mut w = World::new(NewGameConfig::default(), &Tuning::default());
+        w.stay.rating = 8.123_456_789_012_345;
+        w.calendar.today.temp_max_c = 0.925_647_617_848_978_1;
+        w.rules.goodwill = 1.0 / 3.0;
+        let json = serde_json::to_string(&w).unwrap();
+        let back: World = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.stay.rating.to_bits(), w.stay.rating.to_bits());
+        assert_eq!(
+            back.calendar.today.temp_max_c.to_bits(),
+            w.calendar.today.temp_max_c.to_bits()
+        );
+        assert_eq!(back.rules.goodwill.to_bits(), w.rules.goodwill.to_bits());
     }
 
     #[test]

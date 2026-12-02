@@ -208,6 +208,7 @@ pub enum EventsEvent {
 
 /// Events tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EventsTuning {
     /// Target notable events per day (1 per 4–6 days ≈ 0.2).
     pub base_rate_per_day: f64,

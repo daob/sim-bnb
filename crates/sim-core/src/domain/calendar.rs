@@ -106,6 +106,7 @@ pub struct MarketEventSpec {
 
 /// Calendar tuning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CalendarTuning {
     /// Mean daily max temperature per month (Jan..Dec), Amsterdam area, approximate.
     pub temp_mean_c: [f64; 12],

@@ -82,7 +82,8 @@ impl Engine {
         engine
     }
 
-    /// Resume from a saved world and its command log.
+    /// Resume from a saved world and its command log. Use the tuning stored in the save
+    /// (`save::SaveFile::tuning`) so the game continues under the same numbers.
     pub fn from_save(world: World, log: Vec<CommandEnvelope>, tuning: Tuning) -> Engine {
         Engine {
             world,
@@ -218,7 +219,7 @@ impl Engine {
         until: Tick,
     ) -> Engine {
         let mut e = Engine::new_game(config, tuning);
-        for env in log {
+        for env in log.iter().take_while(|env| env.at <= until) {
             e.run_until(env.at);
             e.submit(env.cmd.clone());
         }

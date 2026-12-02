@@ -9,7 +9,7 @@
 //! is granted; the Rule-breaker skips those on purpose.
 
 use crate::Bot;
-use sim_core::domain::guests::{BookingStatus, Channel, DemandCommand, ReplyStyle};
+use sim_core::domain::guests::{Attraction, BookingStatus, Channel, DemandCommand, ReplyStyle};
 use sim_core::domain::house::{FurnishItem, HouseCommand, HouseSystem, RoomRole, Tier, Upgrade};
 use sim_core::domain::household::{FamilyTime, HouseholdCommand, OpeningChoice};
 use sim_core::domain::ops::{HelpKind, OpsCommand};
@@ -62,7 +62,8 @@ pub struct Strategy {
     /// Food hygiene and the fire-safety kit (the registration number and the permit
     /// application are done by every strategy).
     pub legal: bool,
-    /// Accept requests before the permit is granted (unpermitted stays).
+    /// Accept requests before the permit is granted (unpermitted stays). Otherwise only
+    /// stays that arrive after the permit decision day are accepted while it is pending.
     pub accept_before_permit: bool,
     /// Stop accepting requests while host stress is above this.
     pub stress_cap: f64,
@@ -70,7 +71,8 @@ pub struct Strategy {
     pub day_off_stress: Option<f64>,
     /// Hire a cleaner once this many guest rooms are open.
     pub cleaner_at_rooms: Option<usize>,
-    /// Answer guest messages (personal replies) and reply calmly to reviews.
+    /// Answer guest messages (personal replies), send the ticket tip once a guest's
+    /// wishlist is known, and reply calmly to reviews.
     pub replies: bool,
     /// Ask every departing guest for a review.
     pub ask_reviews: bool,
@@ -80,12 +82,22 @@ pub struct Strategy {
     pub family_time: bool,
     /// Breakfast chat minutes per guest-morning.
     pub chat_minutes: u32,
+    /// House upgrades bought on day one (no room), e.g. mesh Wi-Fi for the weak attic signal.
+    pub start_upgrades: &'static [Upgrade],
     /// Year-one spend on credit, if any.
     pub splurge: Option<Splurge>,
     /// Plan family trips at the start of each year (the second weekend of every month and a
     /// week in July) and keep taking guests on those nights with nobody at home.
     pub trips_with_guests: bool,
 }
+
+/// Attractions whose tickets sell out in peak season (the GDD's Van Gogh Museum, Anne Frank
+/// House and Keukenhof): the ones a ticket tip is for.
+const TICKETED: [Attraction; 3] = [
+    Attraction::VanGogh,
+    Attraction::AnneFrank,
+    Attraction::Keukenhof,
+];
 
 const ATTIC: RoomPlan = RoomPlan {
     key: "attic",
@@ -126,6 +138,7 @@ impl Strategy {
             repairs: true,
             family_time: false,
             chat_minutes: 10,
+            start_upgrades: &[Upgrade::MeshWifi],
             splurge: None,
             trips_with_guests: false,
         }
@@ -153,6 +166,7 @@ impl Strategy {
             repairs: true,
             family_time: false,
             chat_minutes: 0,
+            start_upgrades: &[Upgrade::MeshWifi],
             splurge: Some(Splurge {
                 day: 75,
                 loan: Cents::euros(15_000),
@@ -184,6 +198,7 @@ impl Strategy {
             repairs: true,
             family_time: true,
             chat_minutes: 20,
+            start_upgrades: &[Upgrade::MeshWifi],
             splurge: None,
             trips_with_guests: false,
         }
@@ -212,6 +227,7 @@ impl Strategy {
             repairs: true,
             family_time: false,
             chat_minutes: 0,
+            start_upgrades: &[],
             splurge: None,
             trips_with_guests: true,
         }
@@ -238,6 +254,7 @@ impl Strategy {
             repairs: false,
             family_time: false,
             chat_minutes: 0,
+            start_upgrades: &[],
             splurge: None,
             trips_with_guests: false,
         }
@@ -296,6 +313,12 @@ impl StrategyBot {
             )));
             cmds.push(PlayerCommand::House(HouseCommand::BuyUpgrade {
                 upgrade: Upgrade::FireSafetyKit,
+                room: None,
+            }));
+        }
+        for &upgrade in s.start_upgrades {
+            cmds.push(PlayerCommand::House(HouseCommand::BuyUpgrade {
+                upgrade,
                 room: None,
             }));
         }
@@ -419,6 +442,14 @@ impl StrategyBot {
                     }));
                 }
             }
+            for b in world.demand.bookings.values() {
+                let ticketed = world.demand.guests.get(&b.guest).is_some_and(|g| {
+                    g.wishlist_known && g.wishlist.iter().any(|a| TICKETED.contains(a))
+                });
+                if b.status == BookingStatus::Confirmed && b.ticket_warning.is_none() && ticketed {
+                    cmds.push(PlayerCommand::Demand(DemandCommand::SendTicketWarning(b.id)));
+                }
+            }
             for r in world.stay.reviews.iter().filter(|r| r.reply.is_none()) {
                 if r.publish <= today {
                     cmds.push(PlayerCommand::Stay(StayCommand::ReplyToReview {
@@ -475,15 +506,26 @@ impl StrategyBot {
 
     fn accept(&self, world: &World, cmds: &mut Vec<PlayerCommand>) {
         let s = &self.s;
-        if !s.accept_before_permit && !world.rules.permitted() {
+        // While the permit application is pending, take bookings that arrive after the
+        // decision day: the permit is needed before a paid stay, not before a booking.
+        let first_arrival = if s.accept_before_permit || world.rules.permitted() {
+            Day(0)
+        } else if let PermitStatus::Applied { decision } = world.rules.permit {
+            decision.plus(1)
+        } else {
             return;
-        }
+        };
         let today: Day = world.today();
         let host = world.household.host.as_ref();
         if host.is_some_and(|h| h.stress > s.stress_cap || h.burned_out_on(today)) {
             return;
         }
-        for r in &world.demand.requests {
+        for r in world
+            .demand
+            .requests
+            .iter()
+            .filter(|r| r.arrival >= first_arrival)
+        {
             cmds.push(PlayerCommand::Demand(DemandCommand::Accept(r.id)));
         }
     }

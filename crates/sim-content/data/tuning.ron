@@ -1,5 +1,6 @@
-// Tuning overrides on top of the GDD defaults in sim-core (`Tuning::default()`).
-// Leave a section out to keep its defaults. Example:
-// (demand: (base_rate: 1.2, ...)) needs every field of that section; prefer editing
-// defaults in code until the balance pass (ticket BAL-1) moves numbers here.
-()
+(
+  demand: (base_rate: 1.8),
+  ops: (quality_skill: (8.5, 0.5)),
+  house: (cleanliness_decay_base: 0.25, cleanliness_decay_untidy: 0.5),
+  stay: (comfort_bed: (7.2, 8.5, 9.4), quiet_early_riser_noise: 0.5, amen_base: 8.0, quiet_other_guest_noise: 1.5),
+)

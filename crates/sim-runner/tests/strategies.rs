@@ -2,7 +2,7 @@
 
 use sim_core::domain::house::Upgrade;
 use sim_core::domain::ops::HelpKind;
-use sim_core::domain::rules::{ComplianceItem, PermitStatus};
+use sim_core::domain::rules::{ComplianceItem, PermitStatus, Rule};
 use sim_core::{Day, Tuning};
 use sim_engine::Engine;
 use sim_runner::report::{render, run_seed, run_seeds};
@@ -100,6 +100,20 @@ fn rule_breaker_plans_family_trips_for_the_year() {
     // Second weekend of each month (24 days) and 14–20 July (7 days).
     assert_eq!(planned.len(), 31);
     assert!(planned.iter().all(|(d, _)| *d > Day(0)));
+}
+
+#[test]
+fn rule_breaker_trips_with_guests_at_home_are_seen() {
+    // The household keeps today's trip listed until after the Rules day-end checks, so a
+    // trip with guests in the house and nobody at home is a NoResident breach.
+    let (engine, _) = play("rule_breaker", 365);
+    let r = &engine.world().rules;
+    let seen = r.evidence.get(&Rule::NoResident).copied().unwrap_or(0)
+        + r.violations
+            .iter()
+            .filter(|v| v.rule == Rule::NoResident)
+            .count() as u32;
+    assert!(seen > 0, "no NoResident evidence or violation in a year of trips");
 }
 
 #[test]

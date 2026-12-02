@@ -2,8 +2,8 @@
 //! Owner: `sim-rules`. GDD: "Rules and regulation", "Economy" (VAT and the KOR cliff,
 //! Income tax).
 
-use crate::ids::ComplaintId;
-use crate::money::Cents;
+use crate::ids::{BookingId, ComplaintId};
+use crate::money::{Account, Cents};
 use crate::time::Day;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -154,6 +154,12 @@ pub struct RulesState {
     pub nachtregister_gaps: u32,
     /// Last inspection day.
     pub last_inspection: Option<Day>,
+    /// Ledger lines already read for turnover and VAT (index into the ledger's entries).
+    #[serde(default)]
+    pub ledger_cursor: u64,
+    /// Cancelled and no-show bookings whose payout (if any) has been settled.
+    #[serde(default)]
+    pub exits_settled: BTreeSet<BookingId>,
 }
 
 impl Default for RulesState {
@@ -174,6 +180,8 @@ impl Default for RulesState {
             kor_warned: false,
             nachtregister_gaps: 0,
             last_inspection: None,
+            ledger_cursor: 0,
+            exits_settled: BTreeSet::new(),
         }
     }
 }
@@ -258,6 +266,14 @@ pub struct RulesTuning {
     pub general_credit: Cents,
     /// Compliance item costs.
     pub compliance_costs: Vec<(ComplianceItem, Cents)>,
+    /// Share of the room price that is breakfast (taxed at the breakfast VAT rate), bp (1000).
+    pub breakfast_share_bp: i64,
+    /// VAT rate (bp) included in costs posted to each account; reclaimed as input VAT off
+    /// KOR. Accounts not listed carry no reclaimable VAT (wages, fees, fines, platform
+    /// commission under reverse charge).
+    pub input_vat_bp: Vec<(Account, i64)>,
+    /// Campaign years (from the start year) in which the starter deduction applies (1).
+    pub starter_years: u32,
 }
 
 impl Default for RulesTuning {
@@ -286,6 +302,17 @@ impl Default for RulesTuning {
                 (ComplianceItem::MusicLicence, e(120)),
                 (ComplianceItem::GoodLandlordship, Cents::ZERO),
             ],
+            breakfast_share_bp: 1000,
+            input_vat_bp: vec![
+                (Account::Breakfast, 900),
+                (Account::Toiletries, 2100),
+                (Account::Utilities, 2100),
+                (Account::Laundry, 2100),
+                (Account::Fixed, 2100),
+                (Account::Maintenance, 2100),
+                (Account::Upgrades, 2100),
+            ],
+            starter_years: 1,
         }
     }
 }

@@ -1,0 +1,55 @@
+name: Balance report
+
+# Report-only (ticket BOT-1): plays many seeds with the five GDD strategies and prints the
+# "Targets for playtests and bots" table. It never gates pull requests; "off" rows are
+# input for the balance pass (BAL-1).
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of seeds (1..=N)"
+        default: "1000"
+      days:
+        description: "Days per run (365 = one year, 1095 = three)"
+        default: "365"
+  schedule:
+    - cron: "17 3 * * *"
+
+concurrency:
+  group: balance-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  report:
+    name: balance report
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: sim
+      - name: Build the headless runner
+        run: cargo build -p sim-runner --release --locked
+      - name: Play seeds × 5 strategies
+        env:
+          SEEDS: ${{ github.event.inputs.seeds || '1000' }}
+          DAYS: ${{ github.event.inputs.days || '365' }}
+        run: |
+          mkdir -p balance
+          start=$(date +%s)
+          ./target/release/simbnb-headless --report --seeds "1..=$SEEDS" --days "$DAYS" \
+            --out balance/years.csv > balance/report.md
+          printf '\nWall time: %s s for %s seeds × 5 strategies × %s days.\n' \
+            "$(( $(date +%s) - start ))" "$SEEDS" "$DAYS" | tee -a balance/report.md
+          cat balance/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: balance-report
+          path: balance/

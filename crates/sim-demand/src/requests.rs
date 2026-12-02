@@ -262,6 +262,7 @@ fn book(
     ctx.emit(SimEventKind::Demand(DemandEvent::BookingConfirmed(
         booking_id,
     )));
+    crate::lifecycle::on_confirmed(world, ctx, booking_id);
     CommandOutcome::Applied
 }
 
@@ -401,9 +402,11 @@ pub fn handle(world: &mut World, cmd: &DemandCommand, ctx: &mut Ctx) -> CommandO
                 applied()
             }
         }
-        // DEM-2 implements messaging and ticket warnings.
-        DemandCommand::ReplyToMessage { .. } | DemandCommand::SendTicketWarning(_) => {
-            rejected("not_implemented")
+        DemandCommand::ReplyToMessage { booking, style } => {
+            crate::messages::reply(world, ctx, *booking, *style)
+        }
+        DemandCommand::SendTicketWarning(booking) => {
+            crate::messages::ticket_warning(world, ctx, *booking)
         }
     }
 }

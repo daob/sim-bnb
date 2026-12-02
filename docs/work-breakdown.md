@@ -67,7 +67,7 @@ Each feature owns its `World` field. Cross-feature writes are allowed only here:
 |---|---|---|
 | Ledger lines | Any subsystem, for its own income and costs | `world.post(Account, Cents, memo)` |
 | Stay samples and notes | Any subsystem, for open stays | `world.stay.sample(..)`, `world.stay.note(..)` |
-| Host energy, stress, hours | OPS-1 (work), EVT-1 (effects) | `HostState::log_work`, direct field for effects |
+| Host energy, stress, hours | OPS-1 (tasks), EVT-1 (effects), and the subsystem handling a player command, for that command's own time (RUL-1 paperwork and TalkToNeighbour, STY-1 review reply, DEM-2 message replies and ticket tips) | `HostState::log_work`, direct field for effects |
 | Member harmony and needs | HHD-1; EVT-1 (effects) | direct, clamp 0–100 |
 | `Booking.status` Confirmed → CheckedIn | OPS-1 when the check-in task finishes; DEM-2 as fallback at 23:00 on arrival day (adds `CheckInWait`) | direct |
 | `Booking.status` CheckedIn → CheckedOut | DEM-2 at 11:00 on departure day | direct |
@@ -75,6 +75,8 @@ Each feature owns its `World` field. Cross-feature writes are allowed only here:
 | `Room.closed_until` | HOU-1, EVT-1 | direct |
 | System condition | HOU-1; OPS-1 after a maintenance task; EVT-1 | direct, clamp 0–100 |
 | Goodwill, municipality, complaints | RUL-1; EVT-1; DEM-2 (noisy guests) | direct / `Complaint` push |
+| `rules.nachtregister_gaps` +1 | DEM-2 at the 23:00 fallback check-in (OPS-1 for a check-in done without the register) | `RulesState::record_nachtregister_gap()` once RUL-1 adds it; direct until then |
+| `demand.channels[].listed = false` | RUL-1 (delisting without a registration number) | direct |
 | `events.demand_mods` | EVT-1 | DEM-1 reads it |
 | Narration requests | Anyone | `world.request_narration(..)` |
 

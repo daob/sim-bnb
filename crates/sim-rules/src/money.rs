@@ -116,9 +116,9 @@ fn late_payout_bp(ctx: &Ctx, policy: CancellationPolicy) -> i64 {
         .demand
         .policies
         .get(policy.index())
-        .map(|p| p.3)
-        .filter(|s| s.is_finite())
-        .map_or(0, |s| (s.clamp(0.0, 1.0) * 10_000.0).round() as i64)
+        .map_or(0, |p| {
+            (sim_core::math::clamp_finite(p.3, 0.0, 1.0, 0.0) * 10_000.0).round() as i64
+        })
 }
 
 /// Settle bookings that left by a side exit since the last call: a late cancellation pays

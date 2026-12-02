@@ -10,6 +10,7 @@
 use sim_core::domain::household::{WorkKind, clamp_0_100};
 use sim_core::domain::rules::{Complaint, ComplianceItem, RulesEvent};
 use sim_core::ids::ComplaintId;
+use sim_core::math::clamp_finite;
 use sim_core::rng::{StreamId, chance, range_inclusive};
 use sim_core::{CommandOutcome, Ctx, Day, SimEventKind, World};
 
@@ -25,11 +26,7 @@ fn complaint_mult(world: &World, ctx: &Ctx) -> f64 {
 /// Daily complaint chance for `guests` guest-nights at goodwill `goodwill`.
 pub fn complaint_p(per_guest_night: f64, guests: u32, goodwill: f64) -> f64 {
     let p = per_guest_night * guests as f64 * (100.0 - goodwill).max(0.0) / 50.0;
-    if p.is_finite() {
-        p.clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+    clamp_finite(p, 0.0, 1.0, 0.0)
 }
 
 /// Day end: goodwill drift and wear, maybe a new complaint, and lapsing old complaints.

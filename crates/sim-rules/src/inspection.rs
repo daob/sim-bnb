@@ -14,6 +14,7 @@ use sim_core::domain::ops::{TaskKind, TaskStatus};
 use sim_core::domain::rules::{
     ComplianceItem, PermitStatus, RegulationTuning, Rule, RulesEvent, RulesTuning, Violation,
 };
+use sim_core::math::clamp_finite;
 use sim_core::narration::{NarrationCard, Priority};
 use sim_core::rng::{StreamId, chance};
 use sim_core::{Account, Cents, Ctx, Day, SimEventKind, Tuning, World};
@@ -51,11 +52,7 @@ pub fn weekly_p(world: &World, t: &Tuning) -> f64 {
     if over_area_cap(world, t) {
         p += r.risky_build_p;
     }
-    if p.is_finite() {
-        p.clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+    clamp_finite(p, 0.0, 1.0, 0.0)
 }
 
 /// Sunday roll: maybe schedule (or, after complaints, make at once) an inspection.
@@ -161,13 +158,9 @@ pub fn fine_for(
     (fine.mul_bp(to_bp(difficulty_mult)), serious)
 }
 
-/// A finite non-negative multiplier as basis points (1.0 → 10,000).
+/// A non-negative multiplier as basis points (1.0 → 10,000; non-finite counts as 1.0).
 fn to_bp(mult: f64) -> i64 {
-    if mult.is_finite() {
-        (mult.max(0.0) * 10_000.0).round() as i64
-    } else {
-        10_000
-    }
+    (clamp_finite(mult, 0.0, f64::MAX, 1.0) * 10_000.0).round() as i64
 }
 
 /// Run an inspection today: fine what is found, record violations, move the municipality's

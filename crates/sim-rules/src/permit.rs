@@ -6,7 +6,7 @@
 //! Once OPS-1's task board exists this can become a `TaskKind::Paperwork` task instead.
 
 use sim_core::domain::guests::{BookingStatus, Channel};
-use sim_core::domain::household::{FamilyTime, WorkKind};
+use sim_core::domain::household::{FamilyTime, WorkKind, clamp_0_100};
 use sim_core::domain::ops::HelpKind;
 use sim_core::domain::rules::{ComplianceItem, PermitStatus, PolicyCard, Rule, RulesEvent};
 use sim_core::{Account, Cents, CommandOutcome, Ctx, Day, SimEventKind, World};
@@ -205,7 +205,7 @@ pub fn observe_night(world: &mut World, ctx: &mut Ctx, today: Day) {
         let extra = guests - max_guests;
         let seen = rules.evidence.entry(Rule::TooManyGuests).or_insert(0);
         *seen = (*seen).max(extra);
-        rules.goodwill = (rules.goodwill + r.goodwill_over_cap).clamp(0.0, 100.0);
+        rules.goodwill = clamp_0_100(rules.goodwill + r.goodwill_over_cap);
     }
     if trip && !innsitter {
         rules.report(Rule::NoResident, 1);

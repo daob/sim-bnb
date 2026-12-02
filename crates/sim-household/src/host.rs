@@ -18,7 +18,7 @@ pub fn wake(world: &mut World, ctx: &mut Ctx) {
     let t = &ctx.tuning.household;
     let hh = &mut world.household;
     let window = sleep_window_hours(t);
-    let cut = hh.sleep_cut_hours.clamp(0.0, window);
+    let cut = sim_core::math::clamp_finite(hh.sleep_cut_hours, 0.0, window, 0.0);
     hh.sleep_cut_hours = 0.0;
     if let Some(host) = hh.host.as_mut() {
         host.add_energy(t.energy_per_hour_sleep * (window - cut));

@@ -8,6 +8,7 @@ use sim_core::domain::events::{
 };
 use sim_core::event::SimEventKind;
 use sim_core::ids::{BookingId, CardInstanceId};
+use sim_core::math::clamp_finite;
 use sim_core::narration::{NarrationCard, Priority};
 use sim_core::rng::{self, StreamId};
 use sim_core::time::{Day, TICKS_PER_HOUR, Tick};
@@ -124,15 +125,15 @@ pub fn weights(world: &World, cards: &[EventCard], t: &EventsTuning) -> Vec<f64>
             if quiet && is_social(c) {
                 x *= t.quiet_social_mult;
             }
-            if x.is_finite() { x.max(0.0) } else { 0.0 }
+            clamp_finite(x, 0.0, f64::MAX, 0.0)
         })
         .collect();
 
     let bad_share = t
         .difficulty
         .get(world.events.difficulty as usize)
-        .map_or(0.45, |d| d.1)
-        .clamp(0.0, 1.0);
+        .map_or(0.45, |d| d.1);
+    let bad_share = clamp_finite(bad_share, 0.0, 1.0, 0.45);
     let sum = |bad: bool, w: &[f64]| -> f64 {
         cards
             .iter()

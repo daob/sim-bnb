@@ -144,7 +144,8 @@ pub fn settle_year(world: &mut World, ctx: &mut Ctx) {
         .clock
         .day_of(Date::new(date.year, 1, 1))
         .unwrap_or(Day(0));
-    let profit = world.finance.ledger.business_profit(from, world.today());
+    // Fines are not deductible; `Other` income is taxable (see `Account::is_taxable`).
+    let profit = world.finance.ledger.taxable_profit(from, world.today());
     let hours = world.household.host.as_ref().map_or(0.0, |h| h.hours_year);
     let year_index = (date.year - world.config.start.year).max(0) as u32;
     let tax = income_tax(
@@ -347,13 +348,22 @@ mod tests {
         w.post(Account::RoomRevenue, Cents::euros(14_000), "x");
         w.post(Account::Breakfast, Cents::euros(-1380), "x");
         w.post(Account::PartnerIncome, Cents::euros(37_200), "not business");
+        // A fine is not deductible; `Other` business income is taxable.
+        w.post(Account::Fines, Cents::euros(-1500), "fine");
+        w.post(Account::Other, Cents::euros(200), "windfall");
         w.rules.vat = VatRegime::Standard { since: Day(0) }; // left KOR last year
         w.clock.now = Day(364).start(); // 31 Dec 2027
         let mut ev = Vec::new();
         let mut ctx = Ctx::new(&t, w.now(), &mut ev);
         file_quarter(&mut w, &mut ctx);
         settle_year(&mut w, &mut ctx);
-        let profit = w.finance.ledger.business_profit(Day(0), Day(364));
+        let profit = w.finance.ledger.taxable_profit(Day(0), Day(364));
+        let input_vat = sum(&w, Account::Vat); // reclaimed breakfast VAT, a business line
+        assert_eq!(
+            profit,
+            Cents::euros(14_000 - 1380 + 200) + input_vat,
+            "fine left out"
+        );
         let want = income_tax(
             TaxYear {
                 profit,

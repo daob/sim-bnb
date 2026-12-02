@@ -5,7 +5,7 @@ use crate::RulesSystem;
 use sim_core::domain::guests::{Booking, BookingStatus, CancellationPolicy, Channel};
 use sim_core::domain::household::HostState;
 use sim_core::ids::BookingId;
-use sim_core::time::TICKS_PER_DAY;
+use sim_core::time::{TICKS_PER_DAY, Weekday};
 use sim_core::{Account, Cents, Ctx, Day, NewGameConfig, SimEvent, Subsystem, Tick, Tuning, World};
 
 /// A new world with the default house and family (no subsystems run).
@@ -89,6 +89,9 @@ pub fn run_day(
     let date = w.date();
     let mut ctx = Ctx::new(t, w.now(), events);
     sys.on_day_end(w, &mut ctx);
+    if date.weekday() == Weekday::Sun {
+        sys.on_week_end(w, &mut ctx);
+    }
     if date.is_month_end() {
         sys.on_month_end(w, &mut ctx);
     }

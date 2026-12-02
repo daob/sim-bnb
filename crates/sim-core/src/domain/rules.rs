@@ -2,11 +2,12 @@
 //! Owner: `sim-rules`. GDD: "Rules and regulation", "Economy" (VAT and the KOR cliff,
 //! Income tax).
 
+use crate::domain::guests::Channel;
 use crate::ids::{BookingId, ComplaintId};
 use crate::money::{Account, Cents};
 use crate::time::Day;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// B&B permit status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -78,6 +79,64 @@ pub enum Rule {
     LodgingOnly,
     /// Whole-home holiday rental.
     WholeHomeRental,
+    /// More paid nights this year than a night-cap policy allows.
+    NightCap,
+}
+
+impl Rule {
+    /// Player-facing key, e.g. `"no_permit"` (the UI and narrator turn it into words).
+    pub fn key(self) -> &'static str {
+        match self {
+            Rule::NoPermit => "no_permit",
+            Rule::NoRegistration => "no_registration",
+            Rule::TooManyGuests => "too_many_guests",
+            Rule::AreaCap => "area_cap",
+            Rule::NoResident => "no_resident",
+            Rule::Nachtregister => "nachtregister",
+            Rule::FireSafety => "fire_safety",
+            Rule::FoodHygiene => "food_hygiene",
+            Rule::Legionella => "legionella",
+            Rule::MusicLicence => "music_licence",
+            Rule::LodgingOnly => "lodging_only",
+            Rule::WholeHomeRental => "whole_home_rental",
+            Rule::NightCap => "night_cap",
+        }
+    }
+}
+
+/// A regional policy card (GDD "Regional policy track"), announced one season ahead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PolicyCard {
+    /// Tourist tax per guest-night rises by this many cents.
+    TouristTaxRise(i64),
+    /// Permit quota for new hosts: no new permit applications are accepted.
+    PermitQuota,
+    /// Most paid room-nights per calendar year.
+    NightCap(u32),
+}
+
+impl PolicyCard {
+    /// Player-facing key.
+    pub fn key(self) -> &'static str {
+        match self {
+            PolicyCard::TouristTaxRise(_) => "tourist_tax_rise",
+            PolicyCard::PermitQuota => "permit_quota",
+            PolicyCard::NightCap(_) => "night_cap",
+        }
+    }
+}
+
+/// An announced policy card and when it takes effect.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PolicyNotice {
+    /// The card.
+    pub card: PolicyCard,
+    /// Day it was announced.
+    pub announced: Day,
+    /// Day it takes effect.
+    pub effective: Day,
+    /// Its one-time effect (e.g. the tax rise) has been applied.
+    pub applied: bool,
 }
 
 /// A recorded violation.
@@ -160,6 +219,88 @@ pub struct RulesState {
     /// Cancelled and no-show bookings whose payout (if any) has been settled.
     #[serde(default)]
     pub exits_settled: BTreeSet<BookingId>,
+    /// Breaches seen since the last inspection, as a count per rule (nights, or the most
+    /// extra guests on one night for `TooManyGuests`). An inspection turns them into
+    /// violations.
+    #[serde(default)]
+    pub evidence: BTreeMap<Rule, u32>,
+    /// Platform data showed a breach since the last inspection (`F_platform`).
+    #[serde(default)]
+    pub platform_breach: bool,
+    /// Paid stays flagged because they took place without a permit.
+    #[serde(default)]
+    pub unpermitted: BTreeSet<BookingId>,
+    /// Announced inspection day, if any.
+    #[serde(default)]
+    pub inspection_scheduled: Option<Day>,
+    /// Platform channels listed without a registration number, since this day.
+    #[serde(default)]
+    pub unregistered_listing: BTreeMap<Channel, Day>,
+    /// Policy cards announced so far, in order.
+    #[serde(default)]
+    pub policies: Vec<PolicyNotice>,
+    /// Paid room-nights this calendar year (night-cap policy).
+    #[serde(default)]
+    pub paid_nights_ytd: u32,
+    /// Consecutive guest nights with no resident at home.
+    #[serde(default)]
+    pub no_resident_streak: u32,
+}
+
+impl RulesState {
+    /// Report a breach of `rule` seen `n` times (nights, gaps). Any subsystem may call this
+    /// for facts it owns (e.g. a dinner served is `LodgingOnly`, music without a licence).
+    pub fn report(&mut self, rule: Rule, n: u32) {
+        if n > 0 {
+            *self.evidence.entry(rule).or_insert(0) += n;
+        }
+    }
+
+    /// A check-in finished without its nachtregister entry (OPS-1 / DEM-2 fallback).
+    pub fn record_nachtregister_gap(&mut self) {
+        self.nachtregister_gaps += 1;
+    }
+
+    /// True once the compliance item is done.
+    pub fn has(&self, item: ComplianceItem) -> bool {
+        self.compliance.contains(&item)
+    }
+
+    /// True while the permit is granted.
+    pub fn permitted(&self) -> bool {
+        matches!(self.permit, PermitStatus::Granted { .. })
+    }
+
+    /// Open (unresolved) complaints.
+    pub fn open_complaints(&self) -> usize {
+        self.complaints
+            .iter()
+            .filter(|c| c.resolved.is_none())
+            .count()
+    }
+
+    /// Serious violations on record.
+    pub fn serious_violations(&self) -> usize {
+        self.violations.iter().filter(|v| v.serious).count()
+    }
+
+    /// Policy cards in effect on `day`.
+    pub fn active_policies(&self, day: Day) -> impl Iterator<Item = PolicyCard> + '_ {
+        self.policies
+            .iter()
+            .filter(move |p| p.effective <= day)
+            .map(|p| p.card)
+    }
+
+    /// The night cap in effect on `day`, if a night-cap card is active (DEM may read it).
+    pub fn night_cap(&self, day: Day) -> Option<u32> {
+        self.active_policies(day)
+            .filter_map(|c| match c {
+                PolicyCard::NightCap(n) => Some(n),
+                _ => None,
+            })
+            .min()
+    }
 }
 
 impl Default for RulesState {
@@ -182,6 +323,14 @@ impl Default for RulesState {
             last_inspection: None,
             ledger_cursor: 0,
             exits_settled: BTreeSet::new(),
+            evidence: BTreeMap::new(),
+            platform_breach: false,
+            unpermitted: BTreeSet::new(),
+            inspection_scheduled: None,
+            unregistered_listing: BTreeMap::new(),
+            policies: Vec::new(),
+            paid_nights_ytd: 0,
+            no_resident_streak: 0,
         }
     }
 }
@@ -235,6 +384,16 @@ pub enum RulesEvent {
     BankMeeting,
     /// A policy card was announced one season ahead.
     PolicyAnnounced(String),
+    /// The permit was withdrawn (third serious violation, or whole-home rental again).
+    PermitWithdrawn,
+    /// A platform delisted the listing (no registration number after the grace days).
+    Delisted(Channel),
+    /// A paid stay took place without a permit (flagged once per booking).
+    UnpermittedStay(BookingId),
+    /// A neighbour complaint was resolved (talked through or lapsed).
+    ComplaintResolved(ComplaintId),
+    /// An announced policy card is now in effect.
+    PolicyInEffect(String),
 }
 
 /// Rules and tax tuning.
@@ -274,6 +433,141 @@ pub struct RulesTuning {
     pub input_vat_bp: Vec<(Account, i64)>,
     /// Campaign years (from the start year) in which the starter deduction applies (1).
     pub starter_years: u32,
+    /// Regulation: permit, inspections, fines, neighbours and policy cards (RUL-1).
+    pub regulation: RegulationTuning,
+}
+
+/// Regulation tuning (GDD "Rules and regulation"). Fines are placeholders inside the
+/// Amsterdam private-host range (€1,500–€9,000) until Diemen's fines annex is readable.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RegulationTuning {
+    /// Host minutes for the permit application paperwork (120).
+    pub permit_paperwork_minutes: u32,
+    /// Days a refused permit blocks a new application (365).
+    pub permit_refusal_days: u32,
+    /// Host minutes per compliance item.
+    pub compliance_minutes: Vec<(ComplianceItem, u32)>,
+    /// Days a platform keeps a listing without a registration number (3).
+    pub delist_after_days: u32,
+    /// Base fine and "serious" flag per rule. Nachtregister is per gap and too-many-guests
+    /// per extra guest; that product is capped at `RulesTuning::fines.1`.
+    pub rule_fines: Vec<(Rule, Cents, bool)>,
+    /// Window in days in which a repeat of the same rule is fined ×`fines.2` (4 years).
+    pub repeat_window_days: u32,
+    /// Serious violations that withdraw the permit (3).
+    pub withdraw_after_serious: u32,
+    /// Days between announcing an inspection and the visit (7).
+    pub inspection_notice_days: u32,
+    /// Attitude `M` at which the attitude term of the inspection odds is zero (60).
+    pub attitude_ref: f64,
+    /// Extra weekly inspection odds while the house is over the area cap (risky build).
+    pub risky_build_p: f64,
+    /// Attitude change for a clean inspection (+5) and per violation found (−5).
+    pub attitude_inspection: (f64, f64),
+    /// Attitude change per new neighbour complaint (−1).
+    pub attitude_per_complaint: f64,
+    /// Multiplier on complaint effects without good landlordship (GDD: count double).
+    pub landlordship_mult: f64,
+    /// Goodwill the neighbours drift back to (70) and the drift per day (0.05).
+    pub goodwill_baseline: (f64, f64),
+    /// Goodwill change per guest-night (−0.02).
+    pub goodwill_per_guest_night: f64,
+    /// Goodwill change per night over the guest cap (−10).
+    pub goodwill_over_cap: f64,
+    /// Goodwill change per severity point of a new complaint (−2).
+    pub goodwill_per_complaint: f64,
+    /// Daily complaint chance per guest-night, scaled by `(100 − goodwill) / 50`.
+    pub complaint_p_per_guest_night: f64,
+    /// Complaint kinds neighbours raise.
+    pub complaint_kinds: Vec<String>,
+    /// Days after which an unanswered complaint lapses (30).
+    pub complaint_expire_days: u32,
+    /// Host minutes to talk to a neighbour (30) and the goodwill it earns (+5).
+    pub talk: (u32, f64),
+    /// Consecutive guest nights without a resident that count as whole-home rental (3).
+    pub whole_home_nights: u32,
+    /// Tourism pressure added each year (1.0).
+    pub pressure_per_year: f64,
+    /// Policy cards and the tourism pressure at which each is announced.
+    pub policy_cards: Vec<(f64, PolicyCard)>,
+    /// Days between announcing a policy card and it taking effect (one season, 91).
+    pub policy_notice_days: u32,
+}
+
+impl RegulationTuning {
+    /// Base fine and seriousness for a rule (€1,500, not serious, if not listed).
+    pub fn fine_for(&self, rule: Rule) -> (Cents, bool) {
+        self.rule_fines
+            .iter()
+            .find(|(r, _, _)| *r == rule)
+            .map_or((Cents::euros(1500), false), |&(_, f, s)| (f, s))
+    }
+
+    /// Host minutes to complete a compliance item (0 if not listed).
+    pub fn minutes_for(&self, item: ComplianceItem) -> u32 {
+        self.compliance_minutes
+            .iter()
+            .find(|(i, _)| *i == item)
+            .map_or(0, |&(_, m)| m)
+    }
+}
+
+impl Default for RegulationTuning {
+    fn default() -> Self {
+        let e = Cents::euros;
+        RegulationTuning {
+            permit_paperwork_minutes: 120,
+            permit_refusal_days: 365,
+            compliance_minutes: vec![
+                (ComplianceItem::RegistrationNumber, 15),
+                (ComplianceItem::BusinessSetup, 120),
+                (ComplianceItem::FoodHygiene, 60),
+                (ComplianceItem::MusicLicence, 15),
+                (ComplianceItem::GoodLandlordship, 30),
+            ],
+            delist_after_days: 3,
+            rule_fines: vec![
+                (Rule::NoPermit, e(4500), true),
+                (Rule::NoRegistration, e(1500), false),
+                (Rule::TooManyGuests, e(1500), false),
+                (Rule::AreaCap, e(3000), false),
+                (Rule::NoResident, e(3000), true),
+                (Rule::Nachtregister, e(300), false),
+                (Rule::FireSafety, e(1500), false),
+                (Rule::FoodHygiene, e(1500), false),
+                (Rule::Legionella, e(1500), false),
+                (Rule::MusicLicence, e(500), false),
+                (Rule::LodgingOnly, e(1500), false),
+                (Rule::WholeHomeRental, e(9000), true),
+                (Rule::NightCap, e(3000), false),
+            ],
+            repeat_window_days: 1461,
+            withdraw_after_serious: 3,
+            inspection_notice_days: 7,
+            attitude_ref: 60.0,
+            risky_build_p: 0.01,
+            attitude_inspection: (5.0, -5.0),
+            attitude_per_complaint: -1.0,
+            landlordship_mult: 2.0,
+            goodwill_baseline: (70.0, 0.05),
+            goodwill_per_guest_night: -0.02,
+            goodwill_over_cap: -10.0,
+            goodwill_per_complaint: -2.0,
+            complaint_p_per_guest_night: 0.002,
+            complaint_kinds: vec!["noise".into(), "parking".into(), "rubbish".into()],
+            complaint_expire_days: 30,
+            talk: (30, 5.0),
+            whole_home_nights: 3,
+            pressure_per_year: 1.0,
+            policy_cards: vec![
+                (2.0, PolicyCard::TouristTaxRise(50)),
+                (3.0, PolicyCard::PermitQuota),
+                (4.0, PolicyCard::NightCap(60)),
+            ],
+            policy_notice_days: 91,
+        }
+    }
 }
 
 impl Default for RulesTuning {
@@ -313,6 +607,7 @@ impl Default for RulesTuning {
                 (Account::Upgrades, 2100),
             ],
             starter_years: 1,
+            regulation: RegulationTuning::default(),
         }
     }
 }

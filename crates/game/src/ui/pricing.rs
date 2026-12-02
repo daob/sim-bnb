@@ -400,7 +400,7 @@ fn channels(ui: &mut egui::Ui, w: &World, tuning: &Tuning, cmds: &mut Vec<Player
                             egui::Button::new("Improve website"),
                         )
                         .on_hover_text(format!(
-                            "Visibility {:.2} → {:.2}",
+                            "Visibility {:.2} -> {:.2}",
                             w.demand.website_visibility,
                             (w.demand.website_visibility + t.website_visibility_per_level)
                                 .min(t.website_visibility_max)

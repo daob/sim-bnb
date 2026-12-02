@@ -40,7 +40,7 @@ pub fn accept_effect(world: &World, t: &sim_core::Tuning, req: &BookingRequest) 
         let after = world.rules.turnover_ytd + total;
         if after >= line {
             s.push_str(&format!(
-                ". Ends KOR: turnover this year {after} ≥ {line}, VAT from then on"
+                ". Ends KOR: turnover this year {after} >= {line}, VAT from then on"
             ));
         } else if after >= warn {
             s.push_str(&format!(

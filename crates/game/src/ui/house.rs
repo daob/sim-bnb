@@ -289,7 +289,7 @@ fn room_details(
                                 _ => {}
                             }
                             let effect = if after.quality() != room.quality() {
-                                format!("q {:.2} → {:.2}", room.quality(), after.quality())
+                                format!("q {:.2} -> {:.2}", room.quality(), after.quality())
                             } else {
                                 String::new()
                             };
@@ -325,13 +325,16 @@ fn room_details(
                             Upgrade::Desk => after.desk = true,
                             _ => {}
                         }
-                        let mut detail =
-                            format!("{effect}. q {:.2} → {:.2}", room.quality(), after.quality());
+                        let mut detail = format!(
+                            "{effect}. q {:.2} -> {:.2}",
+                            room.quality(),
+                            after.quality()
+                        );
                         if u == Upgrade::EnSuite {
                             let cap = w.house.area_cap(t);
                             let new =
                                 w.house.area_used(t) - room.counted_area(t) + after.counted_area(t);
-                            detail.push_str(&format!(". B&B area → {new:.1} / {cap:.1} m²"));
+                            detail.push_str(&format!(". B&B area -> {new:.1} / {cap:.1} m²"));
                         }
                         if buy_button(ui, w, limit, "Buy", cost, &detail) {
                             cmds.push(PlayerCommand::House(HouseCommand::BuyUpgrade {
@@ -383,7 +386,7 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                 ui.horizontal(|ui| {
                     if !broken && spec.wear_per_day > 0.0 {
                         let detail = format!(
-                            "Condition {:.0} → {:.0}; failure odds {:.2}% → {:.2}% a day",
+                            "Condition {:.0} -> {:.0}; failure odds {:.2}% -> {:.2}% a day",
                             state.condition,
                             state.condition.max(t.maintain_condition),
                             p * 100.0,
@@ -393,8 +396,10 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                             cmds.push(PlayerCommand::House(HouseCommand::Maintain(sys)));
                         }
                     } else if broken {
-                        let detail =
-                            format!("Condition → {:.0}", state.condition.max(t.repair_condition));
+                        let detail = format!(
+                            "Condition -> {:.0}",
+                            state.condition.max(t.repair_condition)
+                        );
                         if buy_button(ui, w, limit, "Repair", spec.repair_cost, &detail) {
                             cmds.push(PlayerCommand::House(HouseCommand::Repair {
                                 system: sys,
@@ -402,7 +407,7 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                             }));
                         }
                     }
-                    let detail = format!("New: condition → {:.0}", t.replace_condition);
+                    let detail = format!("New: condition -> {:.0}", t.replace_condition);
                     if buy_button(ui, w, limit, "Replace", spec.replace_cost, &detail) {
                         cmds.push(PlayerCommand::House(HouseCommand::Repair {
                             system: sys,

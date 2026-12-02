@@ -1,0 +1,20 @@
+[package]
+name = "game"
+description = "SimBnB frontend: Bevy + bevy_egui, native and wasm."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim-core.workspace = true
+sim-content.workspace = true
+sim-engine.workspace = true
+narrator.workspace = true
+narrator-webllm.workspace = true
+bevy.workspace = true
+bevy_egui.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,82 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = [
+    "crates/sim-core",
+    "crates/sim-content",
+    "crates/sim-calendar",
+    "crates/sim-demand",
+    "crates/sim-house",
+    "crates/sim-household",
+    "crates/sim-ops",
+    "crates/sim-stay",
+    "crates/sim-rules",
+    "crates/sim-events",
+    "crates/sim-engine",
+    "crates/sim-runner",
+    "crates/narrator",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/daob/sim-bnb"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+sim-core = { path = "crates/sim-core" }
+sim-content = { path = "crates/sim-content" }
+sim-calendar = { path = "crates/sim-calendar" }
+sim-demand = { path = "crates/sim-demand" }
+sim-house = { path = "crates/sim-house" }
+sim-household = { path = "crates/sim-household" }
+sim-ops = { path = "crates/sim-ops" }
+sim-stay = { path = "crates/sim-stay" }
+sim-rules = { path = "crates/sim-rules" }
+sim-events = { path = "crates/sim-events" }
+sim-engine = { path = "crates/sim-engine" }
+narrator = { path = "crates/narrator" }
+narrator-webllm = { path = "crates/narrator-webllm" }
+
+# External crates. Add new ones here, then use `foo.workspace = true` in the crate.
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ron = "0.12"
+rand_core = "0.9"
+rand_chacha = { version = "0.9", features = ["serde"] }
+proptest = "1.12"
+bevy = "0.20.1"
+bevy_egui = "0.43.1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = "0.3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+strip = "debuginfo"

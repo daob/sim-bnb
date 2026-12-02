@@ -1,0 +1,20 @@
+[package]
+name = "sim-rules"
+description = "SimBnB regulation, inspections, tourist tax, VAT/KOR, income tax and money flows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim-core.workspace = true
+sim-content.workspace = true
+serde.workspace = true
+
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

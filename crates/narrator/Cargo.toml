@@ -1,0 +1,17 @@
+[package]
+name = "narrator"
+description = "SimBnB narrator harness: backend trait, prompts, JSON schemas, validation, templates and the text cache."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim-core.workspace = true
+sim-content.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

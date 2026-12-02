@@ -1,0 +1,20 @@
+[package]
+name = "sim-runner"
+description = "Headless SimBnB runner: scripted bots over many seeds, CSV output for balancing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim-core.workspace = true
+sim-content.workspace = true
+sim-engine.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "simbnb-headless"
+path = "src/bin/simbnb-headless.rs"

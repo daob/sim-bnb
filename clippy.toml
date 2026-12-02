@@ -1,0 +1,13 @@
+# Determinism guard: iteration order of std HashMap/HashSet is random per process.
+# Simulation state must use BTreeMap/BTreeSet or Vec so replays and state hashes are stable.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "non-deterministic iteration; use BTreeMap (see CONTRIBUTING.md, Determinism)" },
+    { path = "std::collections::HashSet", reason = "non-deterministic iteration; use BTreeSet (see CONTRIBUTING.md, Determinism)" },
+]
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "wall-clock time breaks determinism; use the sim clock" },
+    { path = "std::time::SystemTime::now", reason = "wall-clock time breaks determinism; use the sim clock" },
+    { path = "rand::thread_rng", reason = "use the seeded RngStreams in sim-core", allow-invalid = true },
+]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

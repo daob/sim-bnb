@@ -295,6 +295,7 @@ fn free_room(world: &World, except: RoomId, from: Day, to: Day) -> Option<RoomId
         };
         (from.0..to.0).map(Day).all(|d| {
             room.bookable_on(d)
+                && !world.progress.closed_on(d)
                 && !world.demand.is_blocked(r, d)
                 && !world.demand.room_taken_on(r, d)
         })
@@ -348,15 +349,22 @@ pub fn move_or_cancel(world: &mut World, ctx: &mut Ctx, id: BookingId, room: Roo
     }
 }
 
-/// Bookings whose room is closed (`Room::closed_until`) on a night they still hold move
-/// to another free room, or end (see [`move_or_cancel`]).
+/// Bookings whose room is closed (`Room::closed_until`, or the whole B&B under doctor's
+/// orders, `ProgressState::closed_until`) on a night they still hold move to another free
+/// room, or end (see [`move_or_cancel`]).
 fn rehouse_closed(world: &mut World, ctx: &mut Ctx) {
     let today = world.today();
+    let bnb_closed = world.progress.closed_until.filter(|&c| c > today);
     let closed: Vec<(RoomId, Day)> = world
         .house
         .rooms
         .iter()
-        .filter_map(|r| r.closed_until.filter(|&c| c > today).map(|c| (r.id, c)))
+        .filter_map(|r| {
+            r.closed_until
+                .filter(|&c| c > today)
+                .max(bnb_closed)
+                .map(|c| (r.id, c))
+        })
         .collect();
     if closed.is_empty() {
         return;
@@ -381,7 +389,12 @@ fn rehouse_closed(world: &mut World, ctx: &mut Ctx) {
         })
         .collect();
     for (id, room) in hit {
-        move_or_cancel(world, ctx, id, room, "room_closed");
+        let why = if world.progress.closed_on(today) {
+            "bnb_closed"
+        } else {
+            "room_closed"
+        };
+        move_or_cancel(world, ctx, id, room, why);
     }
 }
 

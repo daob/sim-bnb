@@ -542,6 +542,35 @@ fn closed_room_mid_stay_ends_the_stay_early() {
     assert_eq!((b.nights, b.prices.len()), (2, 2));
 }
 
+/// PRG-1 doctor's orders close the whole B&B: no new stays over the closure, and live
+/// bookings inside it are host-cancelled even with a second guest room.
+#[test]
+fn doctors_orders_close_the_whole_bnb() {
+    let mut g = Game::new(4);
+    guest_room(&mut g.world, "study");
+    let guest = g.add_guest(0.0, vec![]);
+    let a = g.book(guest, g.attic, 10, 3, CancellationPolicy::Strict);
+    let after = g.book(guest, g.attic, 30, 2, CancellationPolicy::Strict);
+    g.world.demand.plans.get_mut(&a).unwrap().cancel_u = 1.0;
+    g.world.demand.plans.get_mut(&after).unwrap().cancel_u = 1.0;
+    g.run_to(at(5, 0));
+    g.world.progress.closed_until = Some(Day(25));
+    let blocker = |w: &World, t: &Tuning, arrival| {
+        sim_demand::requests::stay_blocker(w, &t.demand, g.study, Day(arrival), 2, 2)
+    };
+    assert_eq!(blocker(&g.world, &g.tuning, 20), Some("bnb_closed"));
+    assert_eq!(blocker(&g.world, &g.tuning, 25), None);
+    g.run_to(at(5, 1));
+    assert_eq!(g.status(a), BookingStatus::HostCancelled);
+    assert_eq!(g.status(after), BookingStatus::Confirmed);
+    assert_eq!(
+        g.count(
+            |e| matches!(e, DemandEvent::HostCancelled { reason, .. } if reason == "bnb_closed")
+        ),
+        1
+    );
+}
+
 #[test]
 fn double_bookings_without_channel_manager() {
     let mut t = Tuning::default();

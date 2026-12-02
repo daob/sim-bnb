@@ -143,6 +143,39 @@ pub enum Attraction {
     DiemerparkMuiden,
 }
 
+impl Attraction {
+    /// All attractions in table order.
+    pub const ALL: [Attraction; 8] = [
+        Attraction::CentreCanals,
+        Attraction::Rijksmuseum,
+        Attraction::VanGogh,
+        Attraction::AnneFrank,
+        Attraction::Keukenhof,
+        Attraction::ZaanseSchans,
+        Attraction::ConcertVenues,
+        Attraction::DiemerparkMuiden,
+    ];
+}
+
+impl Lang {
+    /// All languages, in [`DemandTuning::lang_shares`] order.
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::Nl, Lang::De, Lang::Fr];
+}
+
+impl Segment {
+    /// Index into [`DemandTuning::p_ref`] (budget, standard, comfort).
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+impl CancellationPolicy {
+    /// Index into [`DemandTuning::policies`] (flexible, moderate, strict).
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// One guest. Fixed at request time by the seed, so a guest is the same on every replay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Guest {
@@ -401,6 +434,18 @@ impl DemandState {
     pub fn guests_on(&self, day: Day) -> u32 {
         self.in_house_on(day).map(|b| b.party as u32).sum()
     }
+    /// True if a live booking (confirmed or checked in) holds `room` on the night of `day`.
+    pub fn room_taken_on(&self, room: RoomId, day: Day) -> bool {
+        self.in_house_on(day).any(|b| b.room == room)
+    }
+    /// True if the player blocked `room` on the night of `day`.
+    pub fn is_blocked(&self, room: RoomId, day: Day) -> bool {
+        self.blocked.contains(&(room, day))
+    }
+    /// Open request by id.
+    pub fn request(&self, id: RequestId) -> Option<&BookingRequest> {
+        self.requests.iter().find(|r| r.id == id)
+    }
 }
 
 /// Player commands for demand and bookings.
@@ -583,6 +628,32 @@ pub struct DemandTuning {
     pub max_guests: u32,
     /// Hours a request stays open.
     pub request_ttl_hours: u32,
+    /// Rating clamp for Λ and WTP (6–10).
+    pub rating_range: (f64, f64),
+    /// Event-goer share is multiplied by E^this on event nights (then shares are renormalised).
+    pub event_goer_event_exp: f64,
+    /// Language shares (En, Nl, De, Fr). Not in the GDD; placeholder mix.
+    pub lang_shares: [f64; 4],
+    /// Chance of each special need (checked in order; at most one). GDD gives no numbers.
+    pub need_chances: Vec<(SpecialNeed, f64)>,
+    /// Share of "difficult" guests (GDD: about 3%).
+    pub difficult_share: f64,
+    /// Wishlist size range (GDD: 1–3).
+    pub wishlist_len: (u8, u8),
+    /// Wishlist weights per archetype, in [`Attraction::ALL`] order.
+    pub wishlist_weights: Vec<(Archetype, [f64; 8])>,
+    /// Keukenhof season, (month, day) first and last day inclusive (mid-March to mid-May).
+    pub keukenhof_season: ((u32, u32), (u32, u32)),
+    /// Minimum stay for a newly priced room.
+    pub default_min_stay: u32,
+    /// Own-website visibility gained per website level (0.05 → 0.6 over 5 levels).
+    pub website_visibility_per_level: f64,
+    /// Highest website level.
+    pub website_max_level: u8,
+    /// Own-website visibility ceiling (0.6).
+    pub website_visibility_max: f64,
+    /// Longest range one block/unblock command may cover (sanity guard).
+    pub max_block_nights: u32,
 }
 
 impl Default for DemandTuning {
@@ -675,6 +746,35 @@ impl Default for DemandTuning {
             double_booking_per_channel: 0.02,
             max_guests: 4,
             request_ttl_hours: 24,
+            rating_range: (6.0, 10.0),
+            event_goer_event_exp: 1.0,
+            lang_shares: [0.45, 0.25, 0.18, 0.12],
+            need_chances: vec![
+                (SpecialNeed::Diet, 0.10),
+                (SpecialNeed::Allergy, 0.04),
+                (SpecialNeed::Mobility, 0.02),
+                (SpecialNeed::Pet, 0.02),
+            ],
+            difficult_share: 0.03,
+            wishlist_len: (1, 3),
+            // Centre, Rijks, Van Gogh, Anne Frank, Keukenhof, Zaanse Schans, venues, Diemerpark.
+            wishlist_weights: vec![
+                (CitySightseer, [3.0, 2.0, 2.0, 2.0, 1.5, 1.0, 0.1, 0.3]),
+                (EventGoer, [1.0, 0.2, 0.2, 0.2, 0.1, 0.1, 4.0, 0.1]),
+                (Business, [1.5, 0.5, 0.3, 0.2, 0.1, 0.1, 0.2, 0.3]),
+                (VisitingFamily, [1.5, 0.5, 0.5, 1.5, 0.7, 1.5, 0.2, 1.5]),
+                (SciencePark, [1.5, 1.5, 0.7, 0.5, 0.3, 0.3, 0.1, 0.3]),
+                (Romantic, [2.0, 1.5, 1.5, 0.7, 1.5, 0.5, 0.2, 0.5]),
+                (Cyclist, [1.0, 0.3, 0.3, 0.2, 0.7, 0.7, 0.1, 3.0]),
+                (Budget, [3.0, 0.7, 0.7, 0.7, 0.3, 0.5, 0.3, 0.3]),
+                (LongStay, [1.5, 0.5, 0.5, 0.5, 0.2, 0.3, 0.1, 0.7]),
+            ],
+            keukenhof_season: ((3, 15), (5, 15)),
+            default_min_stay: 1,
+            website_visibility_per_level: 0.11,
+            website_max_level: 5,
+            website_visibility_max: 0.6,
+            max_block_nights: 366,
         }
     }
 }

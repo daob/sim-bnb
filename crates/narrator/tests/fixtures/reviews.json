@@ -1,0 +1,712 @@
+[
+  {
+    "name": "gdd_example_business_good",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Ilse",
+          "archetype": "Business",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Good",
+        "tags": [
+          "FastWifi",
+          "EarlyBreakfast",
+          "ThinWalls"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Handy base for work",
+        "body": "The wifi was fast and breakfast was ready early, which suited my meetings. The walls are a bit thin, so I heard the neighbours at night. Still a good choice for a short work trip."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Great for work",
+        "body": "Fast wifi and an early breakfast made my trip easy. A comfortable room in a quiet street.",
+        "expect": "complaint_missing"
+      },
+      {
+        "title": "Fine",
+        "body": "Wifi was fast, breakfast at 7 sharp, thin walls though.",
+        "expect": "digits"
+      }
+    ]
+  },
+  {
+    "name": "spike_marco_mixed",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Marco",
+          "archetype": "Business",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 3,
+        "room": "attic",
+        "band": "Mixed",
+        "tags": [
+          "EasyTransit",
+          "ThinWalls"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Good location, thin walls",
+        "body": "Getting to the centre was quick and easy by train. Sadly the walls are thin and I did not sleep well. An okay stay for a short trip."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Noisy",
+        "body": "Thin walls, heard the neighbours' dog barking all night. The metro was quick.",
+        "expect": "invented"
+      },
+      {
+        "title": "Absolutely perfect!",
+        "body": "A perfect, wonderful stay. The walls are thin but who cares, easy to get to the centre.",
+        "expect": "sentiment"
+      }
+    ]
+  },
+  {
+    "name": "spike_ingrid_superb",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Ingrid",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 2,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Superb",
+        "tags": [
+          "GreatBreakfast",
+          "Spotless"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "A wonderful city break",
+        "body": "We loved our stay. Breakfast was delicious every morning and the room was spotless. A perfect base for exploring Amsterdam."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Sweet treats",
+        "body": "Breakfast had homemade stroopwafels I got to cook myself. Spotless room!",
+        "expect": "invented"
+      },
+      {
+        "title": "Lovely",
+        "body": "Rating: five stars. Lovely breakfast and a spotless room.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "spike_greg_bad",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Greg",
+          "archetype": "EventGoer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Bad",
+        "tags": [
+          "FriendlyHost",
+          "ColdShower"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Cold shower, kind host",
+        "body": "The host was friendly, but the shower ran lukewarm all weekend because of the boiler. Not the trip I hoped for, sadly."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Damn cold shower",
+        "body": "The host was friendly, but the shower was cold. Disappointing.",
+        "expect": "profanity"
+      },
+      {
+        "title": "Loved it",
+        "body": "The host was friendly and I loved the house. The shower was cold one morning.",
+        "expect": "sentiment"
+      }
+    ]
+  },
+  {
+    "name": "spike_lena_great_cat",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Lena",
+          "archetype": "Romantic",
+          "lang": "En",
+          "party": 2,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Great",
+        "tags": [
+          "Cat",
+          "Overpriced"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Cosy weekend with a cat",
+        "body": "We had a lovely weekend away. The cat that visits the garden was adorable. A little pricey for what you get, but we would come back."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Lovely weekend",
+        "body": "The cat was adorable and the room was so cosy. We would come back.",
+        "expect": "complaint_missing"
+      },
+      {
+        "title": "Lovely, but dirty",
+        "body": "The cat was adorable. The price was high and the bathroom was dirty.",
+        "expect": "uninvited_complaint"
+      }
+    ]
+  },
+  {
+    "name": "spike_pieter_superb_family",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Pieter",
+          "archetype": "VisitingFamily",
+          "lang": "Nl",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 5,
+        "room": "attic",
+        "band": "Superb",
+        "tags": [
+          "FeltLikeFriend"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Like staying with friends",
+        "body": "It felt like visiting friends. The host made us feel at home every day, and visiting family in Diemen was easy from here. Wonderful."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Home",
+        "body": "It felt like home. The host was so kind and wonderful. It felt like home.",
+        "expect": "repeated"
+      },
+      {
+        "title": "Wonderful",
+        "body": "Our host Johan made us feel like family. Wonderful stay.",
+        "expect": "unknown_name"
+      }
+    ]
+  },
+  {
+    "name": "spike_aisha_mixed_checkin",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Aisha",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 3,
+        "room": "attic",
+        "band": "Mixed",
+        "tags": [
+          "GreatTip",
+          "CheckInWait"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Good tips, slow check-in",
+        "body": "The local tips were great and helped us find quiet museums. Unfortunately we had to wait a long time at check-in. Decent stay overall."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Late",
+        "body": "Check-in was 40 minutes late, but the tips were great.",
+        "expect": "digits"
+      },
+      {
+        "title": "Okay",
+        "body": "Problem: check-in wait. The tips were good though.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "spike_okafors_great_bathroom",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Grace",
+          "archetype": "Cyclist",
+          "lang": "En",
+          "party": 4,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 4,
+        "room": "attic",
+        "band": "Great",
+        "tags": [
+          "Bikes",
+          "SharedBathroom"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Great bikes, one bathroom",
+        "body": "The bikes were a real treat for a ride to Diemerpark. Sharing one bathroom between four of us was a bit tight. Really happy overall."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Bikes!",
+        "body": "We rode to the top of the hill on the bikes. Sharing the bathroom was awkward.",
+        "expect": "invented"
+      },
+      {
+        "title": "Lovely",
+        "body": "The bikes were great and we rode everywhere. We also enjoyed sharing stories with the host every evening over tea and biscuits in the cosy living room downstairs, and sharing the bathroom was awkward at times but fine overall really for a family of four on a short holiday in late spring with lovely weather and long walks along the water every single afternoon.",
+        "expect": "too_long"
+      }
+    ]
+  },
+  {
+    "name": "spike_yuki_superb_concert",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Yuki",
+          "archetype": "EventGoer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 1,
+        "room": "attic",
+        "band": "Superb",
+        "tags": [
+          "Spotless",
+          "QuietNights"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Spotless and quiet",
+        "body": "Spotless room and quiet nights, perfect after the concert at the Ziggo Dome. Easy to get there and back."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Spotless",
+        "body": "Tone: brief and precise. Spotless room and quiet nights, perfect.",
+        "expect": "leak"
+      },
+      {
+        "title": "Spotless",
+        "body": "Spotless room, but a noisy street at night. Perfect otherwise.",
+        "expect": "uninvited_complaint"
+      }
+    ]
+  },
+  {
+    "name": "budget_bad_dusty_overpriced",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Emma",
+          "archetype": "Budget",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Bad",
+        "tags": [
+          "Dusty",
+          "Overpriced"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Not worth the money",
+        "body": "The room could have been cleaner, with dust on the shelves. For the price it was poor value, I am afraid. I would not book again."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Nice place",
+        "body": "A nice, comfortable room, though it could have been cleaner and a bit pricey.",
+        "expect": "sentiment"
+      },
+      {
+        "title": "Rip-off",
+        "body": "The room was filthy and the price was too high. Crap value.",
+        "expect": "profanity"
+      }
+    ]
+  },
+  {
+    "name": "longstay_good_weak_wifi",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Noah",
+          "archetype": "LongStay",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 14,
+        "room": "attic",
+        "band": "Good",
+        "tags": [
+          "ComfyBed",
+          "WeakWifi"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Comfy bed, slow internet",
+        "body": "The bed was really comfortable, which matters on a long stay. The wifi was weak in my room, so I worked from the kitchen. Good place to settle in."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Comfy bed",
+        "body": "The bed was really comfortable and the area is quiet. Good place for a long stay.",
+        "expect": "complaint_missing"
+      },
+      {
+        "title": "Terrible wifi",
+        "body": "The bed was comfortable but the wifi was terrible.",
+        "expect": "sentiment"
+      }
+    ]
+  },
+  {
+    "name": "science_park_great_leak_handled",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Lotte",
+          "archetype": "SciencePark",
+          "lang": "Nl",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Great",
+        "tags": [
+          "HandledWell",
+          "Leak"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Quick fix, kind host",
+        "body": "There was a small leak in the bathroom, but the host sorted it out quickly and kindly. The room was cosy and calm. Would happily stay again for my next visit to Science Park."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Fine",
+        "body": "HandledWell and a leak. The host was helpful.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "cyclist_good_missed_tickets",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Jonas",
+          "archetype": "Cyclist",
+          "lang": "De",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Good",
+        "tags": [
+          "TicketTip",
+          "MissedAttraction"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Good tips, missed one",
+        "body": "The host reminded us to book tickets early, which helped. We still missed the Anne Frank House because it was sold out. Nice and quiet base for cycling."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Nice",
+        "body": "We had dinner at Café Restaurant De Kas. Tickets were sold out for the museum, a nice stay anyway.",
+        "expect": "unknown_name"
+      }
+    ]
+  },
+  {
+    "name": "romantic_superb_terrace",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Femke",
+          "archetype": "Romantic",
+          "lang": "Nl",
+          "party": 2,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Superb",
+        "tags": [
+          "Terrace",
+          "Surprise"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "A sweet surprise",
+        "body": "Breakfast on the terrace was a real treat, and there was a sweet surprise waiting in our room. A magical weekend for the two of us."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Book it",
+        "body": "Book it at https://example.com, a sweet surprise and a wonderful terrace breakfast!",
+        "expect": "blocked"
+      },
+      {
+        "title": "Lovely",
+        "body": "As an AI, I cannot stay anywhere, but the terrace sounds wonderful.",
+        "expect": "leak"
+      }
+    ]
+  },
+  {
+    "name": "budget_mixed_noisy_kids",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Hugo",
+          "archetype": "Budget",
+          "lang": "Fr",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Mixed",
+        "tags": [
+          "GoodValue",
+          "NoisyKids"
+        ]
+      }
+    },
+    "good": [
+      {
+        "raw": "<think>\n</think>\n{\"title\":\"Fair price, lively mornings\",\"body\":\"Good value for the area. The kids in the house were loud in the morning, which was a pity. An average stay.\"}"
+      }
+    ],
+    "bad": [
+      {
+        "raw": "Good value but loud kids.",
+        "expect": "bad_json"
+      }
+    ]
+  },
+  {
+    "name": "good_diet_met_late_breakfast",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Sophie",
+          "archetype": "CitySightseer",
+          "lang": "En",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Good",
+        "tags": [
+          "DietMet",
+          "LateBreakfast"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Kind with my diet",
+        "body": "They took care of my gluten-free diet, which was kind. Breakfast came a little late on Sunday, but nothing major. A nice stay."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Nice",
+        "body": "   ",
+        "expect": "empty"
+      }
+    ]
+  },
+  {
+    "name": "bad_hot_room_cat_allergy",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Daan",
+          "archetype": "EventGoer",
+          "lang": "Nl",
+          "party": 1,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Bad",
+        "tags": [
+          "TooHot",
+          "CatAllergy"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Hot room and a cat",
+        "body": "The room was too warm to sleep, and the cat set off my allergy all night. I was disappointed. Not for me."
+      }
+    ],
+    "bad": [
+      {
+        "title": "No",
+        "body": "The host was rude, the room was hot and the cat made me sneeze. Disappointing.",
+        "expect": "uninvited_complaint"
+      }
+    ]
+  },
+  {
+    "name": "great_friendly_host_only",
+    "card": {
+      "Review": {
+        "guest": {
+          "guest": 1,
+          "first_name": "Grace",
+          "archetype": "Romantic",
+          "lang": "En",
+          "party": 2,
+          "wishlist": []
+        },
+        "booking": 1,
+        "nights": 2,
+        "room": "attic",
+        "band": "Great",
+        "tags": [
+          "FriendlyHost"
+        ]
+      }
+    },
+    "good": [
+      {
+        "title": "Lovely hosts",
+        "body": "The host was very friendly and made us feel welcome. A great little place for a weekend away."
+      }
+    ],
+    "bad": [
+      {
+        "title": "Lovely",
+        "body": "The staff were friendly and the room was lovely.",
+        "expect": "invented"
+      },
+      {
+        "title": "Lovely",
+        "body": "The host was friendly, but the heating was broken. Lovely otherwise.",
+        "expect": "uninvited_complaint"
+      }
+    ]
+  }
+]

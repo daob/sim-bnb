@@ -4,7 +4,6 @@
 use crate::workers::{Role, candidates, role_of};
 use sim_core::domain::guests::{Booking, BookingStatus};
 use sim_core::domain::ops::{OpsEvent, Task, TaskKind, TaskStatus};
-use sim_core::domain::stay::StayFactor;
 use sim_core::ids::{BookingId, RoomId, TaskId};
 use sim_core::rng::{chance, range_inclusive};
 use sim_core::time::{MINUTES_PER_TICK, TICKS_PER_DAY};
@@ -104,8 +103,8 @@ fn has_open(world: &World, kind: TaskKind) -> bool {
         .any(|t| t.kind == kind && t.is_open())
 }
 
-/// 00:00: roll attendance, spoil old food, sample morning cleanliness and create today's
-/// tasks.
+/// 00:00, in the Ops tick (after Demand's tick-0 no-show and cancellation rolls, so those
+/// bookings get no tasks): roll attendance, spoil old food and create today's tasks.
 pub fn day_start(world: &mut World, ctx: &mut Ctx) {
     let first_new = world.ids.clone().next_raw();
     attendance(world, ctx);
@@ -114,7 +113,6 @@ pub fn day_start(world: &mut World, ctx: &mut Ctx) {
     if world.ops.stock.breakfast_age_days > t.breakfast_shelf_days {
         world.ops.stock.breakfast_portions = 0;
     }
-    morning_cleanliness(world);
     plan_breakfast(world, ctx);
     plan_check_ins(world, ctx);
     plan_turnovers(world, ctx);
@@ -143,23 +141,6 @@ fn attendance(world: &mut World, ctx: &mut Ctx) {
     }
     world.ops.teen_absent = world.household.teen_deal_cents.is_some()
         && !chance(world.rng.stream(StreamId::Ops), t.teen_reliability);
-}
-
-/// Each morning in the house, the room's cleanliness is a Cleanliness sample.
-fn morning_cleanliness(world: &mut World) {
-    let today = world.today();
-    for id in breakfast_bookings(world, today) {
-        let Some(b) = world.demand.bookings.get(&id) else {
-            continue;
-        };
-        if b.status != BookingStatus::CheckedIn {
-            continue;
-        }
-        if let Some(room) = world.house.room(b.room) {
-            let c = room.cleanliness;
-            world.stay.sample(id, StayFactor::Cleanliness, c, 1.0);
-        }
-    }
 }
 
 fn plan_breakfast(world: &mut World, ctx: &mut Ctx) {

@@ -6,10 +6,10 @@
 //!
 //! When the rules run:
 //!
-//! * **00:00** ([`plan::day_start`]): staff and the teen roll whether they show up, old
-//!   breakfast food spoils, guests in the house get a morning Cleanliness sample, and the
-//!   day's tasks are created: breakfast (45 min + 15 per guest, 07:30–10:00) and chat,
-//!   check-ins at a drawn arrival time in 15–20, turnovers from 11:00 on departure days,
+//! * **00:00, first in the Ops tick** ([`plan::day_start`], after Demand has rolled the
+//!   day's no-shows and cancellations): staff and the teen roll whether they show up, old
+//!   breakfast food spoils, and the day's tasks are created: breakfast (45 min + 15 per
+//!   guest, 07:30–10:00) and chat, check-ins at a drawn arrival time in 15–20, turnovers from 11:00 on departure days,
 //!   mid-stay refreshes every 3 nights, 20 min of admin, and shopping when the food will
 //!   not last (or a €7 delivery).
 //! * **Every tick** ([`work::tick`]): new bookings get a 10-minute message task, expired
@@ -48,10 +48,6 @@ impl Subsystem for OpsSystem {
     fn on_new_game(&self, world: &mut World, ctx: &mut Ctx) {
         world.ops.stock.linen_clean = ctx.tuning.ops.start_linen_sets;
         help::draw_pool(world, ctx);
-    }
-
-    fn on_day_start(&self, world: &mut World, ctx: &mut Ctx) {
-        plan::day_start(world, ctx);
     }
 
     fn on_tick(&self, world: &mut World, ctx: &mut Ctx) {

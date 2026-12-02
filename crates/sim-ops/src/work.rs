@@ -36,6 +36,9 @@ pub fn priority(kind: TaskKind) -> u8 {
 
 /// One tick of the board.
 pub fn tick(world: &mut World, ctx: &mut Ctx) {
+    if ctx.now().tick_of_day() == 0 {
+        crate::plan::day_start(world, ctx);
+    }
     flush_outbox(world);
     if ctx.now().tick_of_day() % sim_core::time::TICKS_PER_HOUR == 0 {
         crate::plan::new_messages(world, ctx);

@@ -154,9 +154,6 @@ fn step(w: &mut World, tuning: &Tuning, ev: &mut Vec<SimEvent>) {
     let now = w.now();
     let today = now.day();
     let mut ctx = Ctx::new(tuning, now, ev);
-    if now.tick_of_day() == 0 {
-        OpsSystem.on_day_start(w, &mut ctx);
-    }
     // sim-household: wake at 07:00 after 8 hours of sleep.
     if now == Tick::at(today, 7, 0)
         && let Some(h) = w.household.host.as_mut()
@@ -320,8 +317,21 @@ fn long_stays_get_a_refresh_every_three_nights() {
         "days 3 is pruned, day 6 still on the board"
     );
     let cl = samples(&w, b, StayFactor::Cleanliness);
-    // Check-in (1.5×), six mornings, two refreshes.
-    assert_eq!(cl.len(), 1 + 6 + 2, "{cl:?}");
+    // Check-in (1.5×) and two refreshes; the morning samples belong to sim-stay.
+    assert_eq!(cl.len(), 1 + 2, "{cl:?}");
+    assert_eq!(cl[0].1, 1.5);
+}
+
+#[test]
+fn no_shows_get_no_check_in_task() {
+    let tuning = keep_all();
+    let mut w = world(&tuning);
+    let attic = room(&w, "attic");
+    let b = book(&mut w, attic, Day(0), 2, 2);
+    // Demand runs first in the tick and rolls the no-show at 00:00.
+    w.demand.bookings.get_mut(&b).unwrap().status = BookingStatus::NoShow;
+    run_days(&mut w, &tuning, 1);
+    assert!(!w.ops.tasks.values().any(|k| k.kind == TaskKind::CheckIn));
 }
 
 #[test]
@@ -711,7 +721,7 @@ fn assign_pins_a_task_and_checks_the_worker() {
     run_days(&mut w, &tuning, 1);
     let mut ev = Vec::new();
     let mut ctx = Ctx::new(&tuning, w.now(), &mut ev);
-    OpsSystem.on_day_start(&mut w, &mut ctx);
+    crate::plan::day_start(&mut w, &mut ctx);
     let task = w
         .ops
         .tasks

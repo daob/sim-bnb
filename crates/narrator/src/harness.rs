@@ -67,6 +67,14 @@ impl<B: NarratorBackend> Narrator<B> {
         n
     }
 
+    /// Switch to a loaded game's store (SAV-1), keeping the backend (and a loaded model).
+    /// Queued and in-flight work belonged to the previous game and is dropped.
+    pub fn restore(&mut self, store: TextStore) {
+        self.store = store;
+        self.queue.clear();
+        self.inflight.clear();
+    }
+
     /// The backend.
     pub fn backend(&self) -> &B {
         &self.backend
@@ -309,5 +317,23 @@ mod tests {
             n.poll();
         }
         assert_eq!(n.text(NarrationId(1)).unwrap().source, Source::Template);
+    }
+
+    #[test]
+    fn restore_swaps_the_store_and_drops_old_work() {
+        let mut n = Narrator::new(Silent(0));
+        n.request(review_req(1));
+        n.request(review_req(2));
+        n.request(review_req(3));
+        n.poll();
+        let mut saved = TextStore::default();
+        saved.texts.insert(NarrationId(9), n.text(NarrationId(1)).unwrap().clone());
+        n.restore(saved.clone());
+        assert_eq!(n.store(), &saved);
+        n.poll();
+        assert_eq!(n.backend().0, 2, "the queued third job was dropped");
+        n.request(review_req(4));
+        n.poll();
+        assert_eq!(n.backend().0, 3, "in-flight slots were freed");
     }
 }

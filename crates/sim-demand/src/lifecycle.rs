@@ -28,6 +28,7 @@ use sim_core::domain::guests::{
 };
 use sim_core::domain::rules::Complaint;
 use sim_core::ids::{BookingId, GuestId, RoomId};
+use sim_core::math::clamp_finite;
 use sim_core::rng::{chance, range_inclusive, unit, weighted_index};
 use sim_core::time::TICKS_PER_HOUR;
 use sim_core::{Ctx, Day, SimEventKind, StreamId, Tick, World};
@@ -97,11 +98,7 @@ pub fn on_confirmed(world: &mut World, ctx: &mut Ctx, id: BookingId) {
 
 /// Pre-arrival messages for a guest: 0–4 by chattiness (GDD "Pre-arrival messaging").
 pub fn message_count(t: &DemandTuning, chattiness: f64) -> u32 {
-    let c = if chattiness.is_finite() {
-        chattiness.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let c = clamp_finite(chattiness, 0.0, 1.0, 0.0);
     ((c * (t.max_messages + 1) as f64) as u32).min(t.max_messages)
 }
 
@@ -274,7 +271,7 @@ fn cancel_check(world: &mut World, ctx: &mut Ctx, id: BookingId) {
     };
     let (_, rate, window, _) = t.policies[b.policy.index()];
     let tier = messages::reply_tier(b, now, t);
-    let p = (rate * messages::cancel_mult(tier, t)).clamp(0.0, 1.0);
+    let p = clamp_finite(rate * messages::cancel_mult(tier, t), 0.0, 1.0, rate);
     if plan.cancel_u >= p {
         return;
     }
@@ -413,7 +410,7 @@ fn noise_complaints(world: &mut World, ctx: &mut Ctx) {
             continue;
         }
         let r = &mut world.rules;
-        r.goodwill = (r.goodwill - t.noise_goodwill_loss).clamp(0.0, 100.0);
+        r.goodwill = clamp_finite(r.goodwill - t.noise_goodwill_loss, 0.0, 100.0, 0.0);
         let cid = world.ids.complaint();
         world.rules.complaints.push(Complaint {
             id: cid,

@@ -8,15 +8,12 @@
 //! event modifiers, because those describe how visible the listing is right now.
 
 use sim_core::domain::guests::{Channel, DemandState, DemandTuning};
+use sim_core::math::clamp_finite;
 use sim_core::{Day, World};
 
 /// Rating clamped to the tuning range (GDD: 6–10).
 pub fn clamp_rating(r: f64, t: &DemandTuning) -> f64 {
-    if r.is_finite() {
-        r.clamp(t.rating_range.0, t.rating_range.1)
-    } else {
-        8.0
-    }
+    clamp_finite(r, t.rating_range.0, t.rating_range.1, 8.0)
 }
 
 /// Rating factor in Λ: 1 + 0.12 (r − 8), r clamped 6–10.
@@ -96,7 +93,7 @@ pub fn day_factor(world: &World, t: &DemandTuning, today: Day) -> f64 {
 /// non-finite product falls back to 1 so Λ stays finite).
 fn events_factor(world: &World, today: Day) -> f64 {
     let m = world.events.demand_mult(today);
-    if m.is_finite() { m.max(0.0) } else { 1.0 }
+    clamp_finite(m, 0.0, f64::MAX, 1.0)
 }
 
 /// Λ for one open, bookable room: expected requests generated on `today` whose first

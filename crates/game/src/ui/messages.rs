@@ -370,8 +370,9 @@ fn plans(
         ui.colored_label(
             c,
             format!(
-                "{} needs tickets ahead; arrival in {days} days.",
-                ticketed.join(" and ")
+                "{} {} tickets ahead; arrival in {days} days.",
+                ticketed.join(" and "),
+                if ticketed.len() > 1 { "need" } else { "needs" }
             ),
         );
     });

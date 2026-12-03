@@ -2952,6 +2952,7 @@ dependencies = [
  "sim-core",
  "sim-demand",
  "sim-engine",
+ "sim-ops",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

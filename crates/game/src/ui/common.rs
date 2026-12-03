@@ -1,6 +1,7 @@
 //! Small helpers shared by the management panels: words for reason keys, the status line,
 //! meters and the "cash after" preview.
 
+use super::labels;
 use bevy_egui::egui::{self, Color32};
 use sim_core::{Cents, CommandOutcome, PlayerCommand, World};
 
@@ -46,8 +47,13 @@ impl Status {
 
 /// Short player-facing name of a command.
 pub fn command_label(cmd: &PlayerCommand) -> String {
+    use sim_core::domain::events::EventsCommand as E;
     use sim_core::domain::guests::DemandCommand as D;
     use sim_core::domain::house::HouseCommand as H;
+    use sim_core::domain::household::HouseholdCommand as F;
+    use sim_core::domain::ops::OpsCommand as O;
+    use sim_core::domain::rules::RulesCommand as R;
+    use sim_core::domain::stay::StayCommand as S;
     match cmd {
         PlayerCommand::Demand(d) => match d {
             D::SetPrice { .. } => "set price".into(),
@@ -55,13 +61,12 @@ pub fn command_label(cmd: &PlayerCommand) -> String {
             D::SetRoomOpen { open, .. } => if *open { "open room" } else { "close room" }.into(),
             D::BlockNights { .. } => "block night".into(),
             D::UnblockNights { .. } => "unblock night".into(),
-            D::SetCancellationPolicy(p) => format!("policy {p:?}"),
-            D::SetChannelListed { channel, listed } => {
-                format!(
-                    "{} {channel:?}",
-                    if *listed { "list on" } else { "delist from" }
-                )
-            }
+            D::SetCancellationPolicy(p) => format!("policy {}", labels::policy(*p)),
+            D::SetChannelListed { channel, listed } => format!(
+                "{} {}",
+                if *listed { "list on" } else { "delist from" },
+                labels::channel(*channel)
+            ),
             D::SetChannelManager(on) => format!("channel manager {}", on_off(*on)),
             D::UpgradeWebsite => "upgrade website".into(),
             D::Accept(_) => "accept request".into(),
@@ -72,16 +77,60 @@ pub fn command_label(cmd: &PlayerCommand) -> String {
             D::SetCatDisclosed(on) => format!("cat on listing {}", on_off(*on)),
         },
         PlayerCommand::House(h) => match h {
-            H::SetRole { role, .. } => format!("make {role:?}"),
-            H::Furnish { item, tier, .. } => format!("buy {tier:?} {item:?}"),
-            H::BuyUpgrade { upgrade, .. } => format!("buy {upgrade:?}"),
-            H::Maintain(s) => format!("maintain {s:?}"),
-            H::Repair { system, replace } => {
-                format!("{} {system:?}", if *replace { "replace" } else { "repair" })
+            H::SetRole { role, .. } => {
+                format!("make {}", labels::room_role(*role).to_lowercase())
             }
+            H::Furnish { item, tier, .. } => format!(
+                "buy {} {}",
+                labels::tier(*tier).to_lowercase(),
+                labels::furnish_item(*item)
+            ),
+            H::BuyUpgrade { upgrade, .. } => {
+                format!("buy {}", labels::upgrade(*upgrade).to_lowercase())
+            }
+            H::Maintain(s) => format!("maintain {}", labels::system(*s).to_lowercase()),
+            H::Repair { system, replace } => format!(
+                "{} {}",
+                if *replace { "replace" } else { "repair" },
+                labels::system(*system).to_lowercase()
+            ),
             H::SetRiskyBuild(on) => format!("risky build {}", on_off(*on)),
         },
-        other => format!("{other:?}"),
+        PlayerCommand::Household(f) => match f {
+            F::ChooseOpening(_) => "opening choice".into(),
+            F::PlanFamilyTime { kind, .. } => {
+                format!("plan {}", labels::family_time(*kind).to_lowercase())
+            }
+            F::TakeDayOff(_) => "day off".into(),
+            F::SetQuietHours(_) => "quiet hours".into(),
+            F::SetTeenDeal(_) => "teen deal".into(),
+            F::TakeCourse(s) => format!("{} course", labels::skill(*s).to_lowercase()),
+        },
+        PlayerCommand::Ops(o) => match o {
+            O::Assign { .. } => "assign task".into(),
+            O::SetBreakfastTier(t) => {
+                format!("{} breakfast", labels::tier(*t).to_lowercase())
+            }
+            O::SetToiletriesTier(t) => {
+                format!("{} toiletries", labels::tier(*t).to_lowercase())
+            }
+            O::SetChatMinutes(m) => format!("chat {m} min"),
+            O::Hire(k) => format!("hire {}", labels::help(*k).to_lowercase()),
+            O::Fire(_) => "let helper go".into(),
+            O::SetLaundryService(on) => format!("laundry service {}", on_off(*on)),
+            O::SetGroceryDelivery(on) => format!("grocery delivery {}", on_off(*on)),
+        },
+        PlayerCommand::Stay(s) => match s {
+            S::ReplyToReview { tone, .. } => format!("{} reply", labels::reply_tone(*tone)),
+            S::AskForReview(_) => "ask for a review".into(),
+        },
+        PlayerCommand::Events(E::Choose { .. }) => "decision".into(),
+        PlayerCommand::Rules(r) => match r {
+            R::ApplyForPermit => "apply for a permit".into(),
+            R::Complete(_) => "compliance item".into(),
+            R::TalkToNeighbour(_) => "talk to the neighbour".into(),
+            R::TakeLoan(c) => format!("loan {c}"),
+        },
     }
 }
 
@@ -109,6 +158,19 @@ pub fn reason_text(key: &str) -> String {
         "unknown_request" => "the request is gone".into(),
         "max_level" => "already at the highest level".into(),
         "not_implemented" => "not available yet".into(),
+        "worker_cannot_do_task" => "that person cannot do this task".into(),
+        "unknown_task" => "the task is gone".into(),
+        "day_in_past" => "that day has passed".into(),
+        "already_planned" => "already planned".into(),
+        "trip_needs_resident" => "guests stay then: someone must be home".into(),
+        "already_replied" => "you already replied".into(),
+        "review_not_published" => "the review is not public yet".into(),
+        "stay_not_open" => "the guest is not in the house".into(),
+        "card_not_pending" => "the decision was already made".into(),
+        "skill_maxed" => "already at the top level".into(),
+        "no_candidates" => "nobody is available to hire".into(),
+        "chat_too_long" => "too many minutes".into(),
+        "invalid_hours" => "start and end must differ".into(),
         other => other.replace('_', " "),
     }
 }

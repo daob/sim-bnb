@@ -151,7 +151,7 @@ pub fn spaces(house: &HouseState, today: sim_core::time::Day) -> Vec<Space> {
         }
         out.push(Space {
             kind: SpaceKind::Decor(if floor == 0 { "hall" } else { "landing" }),
-            name: if floor == 0 { "Hall" } else { "Landing" }.into(),
+            name: if floor == 0 { "Hall" } else { "Stairs" }.into(),
             role: RoomRole::Family,
             floor,
             rect: Rect::new(x, y0, HOUSE_W, y1),

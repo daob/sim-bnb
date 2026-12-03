@@ -7,6 +7,7 @@
 
 use super::bookings::short_date;
 use super::common::{BAD, GOOD, WARN};
+use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui::{self, Color32};
 use sim_core::domain::guests::{CancellationPolicy, Channel, DemandCommand, DemandTuning};
@@ -374,7 +375,7 @@ fn channels(ui: &mut egui::Ui, w: &World, tuning: &Tuning, cmds: &mut Vec<Player
                     spec.visibility
                 };
                 if ui
-                    .checkbox(&mut listed, format!("{:?}", spec.channel))
+                    .checkbox(&mut listed, labels::channel(spec.channel))
                     .on_hover_text(format!(
                         "Visibility {vis:.2}, host fee {:.1}%, acceptance ×{:.2}",
                         spec.fee_bp as f64 / 100.0,

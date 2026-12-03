@@ -16,7 +16,9 @@ const DAYS: u32 = 365;
 
 /// Expected end state of the golden game.
 // Changed by SAV-1: SAVE_VERSION 1 → 2 is part of the hashed world; all game numbers are unchanged.
-const HASH: u64 = 17_834_413_114_642_570_571;
+// Changed again by the Tasks tab fix: `OpsState::usual` (empty for the bot) is a new hashed
+// field; all game numbers are unchanged.
+const HASH: u64 = 4_879_388_409_690_918_693;
 const NIGHTS_SOLD: u32 = 324;
 const RATING_X100: i64 = 872;
 const CASH_CENTS: i64 = 2_106_466;

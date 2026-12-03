@@ -195,6 +195,9 @@ pub struct OpsState {
     pub outbox: Vec<PendingSample>,
     /// Minutes each helper worked today (paid at day end).
     pub staff_minutes: BTreeMap<StaffId, u32>,
+    /// Standing choices: who should usually do each kind of task. They get the task first
+    /// when they are free; if not, the board falls back to the usual order.
+    pub usual: BTreeMap<TaskKind, Worker>,
 }
 
 impl Default for OpsState {
@@ -214,6 +217,7 @@ impl Default for OpsState {
             seen: BTreeSet::new(),
             outbox: Vec::new(),
             staff_minutes: BTreeMap::new(),
+            usual: BTreeMap::new(),
         }
     }
 }
@@ -227,6 +231,15 @@ pub enum OpsCommand {
         task: TaskId,
         /// Worker.
         worker: Worker,
+    },
+    /// Unpin a task: the board picks who does it again.
+    Unassign(TaskId),
+    /// Choose who usually does a kind of task (`None`: let the board decide).
+    SetUsual {
+        /// Kind of task.
+        kind: TaskKind,
+        /// Worker, or `None` for automatic.
+        worker: Option<Worker>,
     },
     /// Set the breakfast menu tier.
     SetBreakfastTier(Tier),

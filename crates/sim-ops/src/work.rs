@@ -2,7 +2,7 @@
 //! the work forward, and apply what a finished task does.
 //! GDD: "Operations" (task board, Skills, Energy and stress, Stock), "Stay score".
 
-use crate::plan::{Window, add_task, breakfast_bookings, buy_food};
+use crate::plan::{Window, add_task, breakfast_bookings, buy_food, plus_min};
 use crate::workers::{
     Role, available, candidates, mistake_chance, role_of, skill_level, skill_quality, work_kind,
     work_rate,
@@ -159,6 +159,19 @@ fn assign(world: &World, ctx: &Ctx) -> Vec<(TaskId, Worker)> {
             (true, Some(w)) => vec![w],
             _ => candidates(world, task.kind),
         };
+        // The player's usual choice is free but busy with another task this tick: wait for
+        // them, unless waiting would make the task late.
+        let remaining = (f64::from(task.work_min) - task.done_min).max(0.0).ceil() as u32;
+        let usual_waits = !task.pinned
+            && world.ops.usual.get(&task.kind).is_some_and(|u| {
+                options.first() == Some(u)
+                    && busy.contains(u)
+                    && available(world, t, *u, now, false)
+            })
+            && plus_min(now, remaining) < task.deadline;
+        if usual_waits {
+            continue;
+        }
         if let Some(w) = options
             .into_iter()
             .find(|&w| !busy.contains(&w) && available(world, t, w, now, task.pinned))

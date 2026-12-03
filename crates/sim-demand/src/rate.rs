@@ -85,7 +85,12 @@ pub fn day_factor(world: &World, t: &DemandTuning, today: Day) -> f64 {
             .into_iter()
             .map(|(_, v)| v),
     );
-    t.base_rate * v * rating_factor(world.stay.rating, t) * events_factor(world, today)
+    let instant = if world.demand.instant_book.enabled {
+        t.instant_book_visibility
+    } else {
+        1.0
+    };
+    t.base_rate * v * rating_factor(world.stay.rating, t) * events_factor(world, today) * instant
 }
 
 /// The event-deck demand modifiers active on `today`, from the shared

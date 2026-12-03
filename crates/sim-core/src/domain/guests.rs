@@ -484,6 +484,46 @@ pub struct DemandState {
     /// Repeat visits to come: (day the guest asks, earlier guest).
     #[serde(default)]
     pub repeat_due: BTreeSet<(Day, GuestId)>,
+    /// Instant-book rules: requests that match are accepted at once.
+    #[serde(default)]
+    pub instant_book: InstantBook,
+}
+
+/// Instant-book rules (GDD "Pacing: rules, not clicks"). A request that matches is booked
+/// at once, without the player; the rest wait in the inbox. Instant book makes the listing
+/// more visible ([`DemandTuning::instant_book_visibility`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstantBook {
+    /// On.
+    pub enabled: bool,
+    /// Largest party accepted automatically.
+    pub max_party: u8,
+    /// Fewest nights accepted automatically (on top of the room's minimum stay).
+    pub min_nights: u32,
+    /// Most nights accepted automatically.
+    pub max_nights: u32,
+}
+
+impl Default for InstantBook {
+    fn default() -> Self {
+        InstantBook {
+            enabled: false,
+            max_party: 4,
+            min_nights: 1,
+            max_nights: 14,
+        }
+    }
+}
+
+impl InstantBook {
+    /// True if a request for `party` guests and `nights` nights is booked automatically.
+    pub fn accepts(&self, party: u8, nights: u32) -> bool {
+        self.enabled
+            && party <= self.max_party
+            && nights >= self.min_nights
+            && nights <= self.max_nights
+    }
 }
 
 impl Default for DemandState {
@@ -507,6 +547,7 @@ impl Default for DemandState {
             notes_due: BTreeSet::new(),
             repeat_rolled: BTreeSet::new(),
             repeat_due: BTreeSet::new(),
+            instant_book: InstantBook::default(),
         }
     }
 }
@@ -621,6 +662,8 @@ pub enum DemandCommand {
     SendTicketWarning(BookingId),
     /// Toggle "cat in the house" on the listing.
     SetCatDisclosed(bool),
+    /// Set the instant-book rules.
+    SetInstantBook(InstantBook),
 }
 
 /// Events emitted by demand.
@@ -753,6 +796,9 @@ pub struct DemandTuning {
     pub max_guests: u32,
     /// Hours a request stays open.
     pub request_ttl_hours: u32,
+    /// Request-rate multiplier while instant book is on (platforms rank instant-book
+    /// listings higher). Not a GDD number; pacing rebalance.
+    pub instant_book_visibility: f64,
     /// Rating clamp for Λ and WTP (6–10).
     pub rating_range: (f64, f64),
     /// Event-goer share is multiplied by E^this on event nights (then shares are renormalised).
@@ -935,6 +981,7 @@ impl Default for DemandTuning {
             double_booking_per_channel: 0.02,
             max_guests: 4,
             request_ttl_hours: 24,
+            instant_book_visibility: 1.15,
             rating_range: (6.0, 10.0),
             event_goer_event_exp: 1.0,
             lang_shares: [0.45, 0.25, 0.18, 0.12],

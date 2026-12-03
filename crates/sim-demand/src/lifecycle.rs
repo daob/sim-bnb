@@ -533,4 +533,5 @@ fn repeat_request(world: &mut World, ctx: &mut Ctx, earlier: GuestId) {
             expires,
         });
     emit(ctx, DemandEvent::RequestReceived(id));
+    crate::requests::instant_book(world, ctx, id);
 }

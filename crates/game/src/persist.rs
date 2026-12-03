@@ -157,6 +157,8 @@ pub fn poll(mut persist: ResMut<Persist>, mut game: ResMut<GameState>) {
     let Some((op, io)) = persist.pending.take() else {
         return;
     };
+    // On native `Io` has only `Ready`; the match is needed for the wasm `Waiting` arm.
+    #[allow(clippy::infallible_destructuring_match)]
     let result = match io {
         Io::Ready(r) => r,
         #[cfg(target_arch = "wasm32")]

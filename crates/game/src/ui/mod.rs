@@ -118,6 +118,11 @@ pub fn draw(
         .default_size(280.0)
         .show(&mut root, |ui| feed::show(ui, &game));
 
+    // A new booking request: show the inbox (the driver may also have paused).
+    if std::mem::take(&mut game.new_request) && game.pause_on_request {
+        state.tab = Tab::Inbox;
+    }
+
     let mut cmds: Vec<PlayerCommand> = Vec::new();
     let mut seen: Vec<NarrationId> = Vec::new();
     // Management tabs on the left; the house view (UI-3) takes the space in the middle.

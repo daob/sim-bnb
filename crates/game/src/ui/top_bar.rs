@@ -35,6 +35,10 @@ pub fn show(ui: &mut egui::Ui, game: &mut GameState) {
                 game.speed = s;
             }
         }
+        ui.checkbox(&mut game.pause_on_request, "Pause on requests")
+            .on_hover_text(
+                "Pause when a guest asks for a room. Requests expire after 24 game hours.",
+            );
         ui.separator();
         ui.label(format!("Cash {cash}"));
         ui.label(format!("Rating {rating:.1}"));

@@ -87,8 +87,8 @@ fn at(day: u32, tick: u32) -> Tick {
 fn save_load_continue(seed: u64, save_at: Tick, end: Tick) -> (u64, u64) {
     let mut a = Engine::new_game(config(seed), Tuning::default());
     play_until(&mut a, save_at);
-    let bytes = save::encode(&SaveFile::of(&a, &TextStore::default(), &Prefs::default()))
-        .expect("encode");
+    let bytes =
+        save::encode(&SaveFile::of(&a, &TextStore::default(), &Prefs::default())).expect("encode");
     let loaded = save::decode(&bytes).expect("decode");
     assert_eq!(loaded.state_hash, Some(a.state_hash()));
     save::verify_replay(&loaded).expect("replay reaches the saved hash");
@@ -118,7 +118,10 @@ fn save_points_across_seeds_continue_identically() {
         for (day, tick) in [(0, 1), (2, 70), (14, 0), (31, 66), (45, 143), (90, 100)] {
             let save_at = at(day, tick);
             let (straight, loaded) = save_load_continue(seed, save_at, at(day + 40, 5));
-            assert_eq!(straight, loaded, "seed {seed}, saved at day {day} tick {tick}");
+            assert_eq!(
+                straight, loaded,
+                "seed {seed}, saved at day {day} tick {tick}"
+            );
         }
     }
 }

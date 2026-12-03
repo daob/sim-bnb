@@ -225,7 +225,11 @@ pub mod native {
     /// Save folder: `SIMBNB_SAVE_DIR`, else `$XDG_DATA_HOME/simbnb`,
     /// `~/.local/share/simbnb`, `%APPDATA%\SimBnB`, or `./saves`.
     pub fn dir() -> PathBuf {
-        let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env = |k: &str| {
+            std::env::var_os(k)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         env("SIMBNB_SAVE_DIR")
             .or_else(|| env("XDG_DATA_HOME").map(|d| d.join("simbnb")))
             .or_else(|| env("APPDATA").map(|d| d.join("SimBnB")))

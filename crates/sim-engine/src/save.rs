@@ -183,9 +183,8 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     let value: Value = if let Some(rest) = bytes.strip_prefix(MAGIC.as_slice()) {
         match rest.split_first() {
             Some((&CONTAINER_DEFLATE, data)) => {
-                let json =
-                    miniz_oxide::inflate::decompress_to_vec_with_limit(data, MAX_JSON_BYTES)
-                        .map_err(|e| SaveError::Corrupt(e.to_string()))?;
+                let json = miniz_oxide::inflate::decompress_to_vec_with_limit(data, MAX_JSON_BYTES)
+                    .map_err(|e| SaveError::Corrupt(e.to_string()))?;
                 serde_json::from_slice(&json)?
             }
             Some((&b, _)) => return Err(SaveError::UnknownContainer(b)),
@@ -243,7 +242,8 @@ pub fn migrate(mut v: Value) -> Result<Value, SaveError> {
 fn v1_to_v2(v: &mut Value) {
     if let Some(obj) = v.as_object_mut() {
         obj.entry("text").or_insert_with(|| json!({ "texts": {} }));
-        obj.entry("prefs").or_insert_with(|| json!({ "ai_guests": false }));
+        obj.entry("prefs")
+            .or_insert_with(|| json!({ "ai_guests": false }));
         obj.insert("state_hash".into(), Value::Null);
         obj.insert("version".into(), json!(2));
         if let Some(world) = obj.get_mut("world").and_then(Value::as_object_mut) {
@@ -291,7 +291,12 @@ mod tests {
         assert_eq!(back, save);
         assert_eq!(back.state_hash, Some(e.state_hash()));
         let json = serde_json::to_vec(&save).expect("json");
-        assert!(bytes.len() * 3 < json.len(), "{} vs {}", bytes.len(), json.len());
+        assert!(
+            bytes.len() * 3 < json.len(),
+            "{} vs {}",
+            bytes.len(),
+            json.len()
+        );
     }
 
     #[test]
@@ -310,8 +315,12 @@ mod tests {
             decode(b"SBNB\x09xx"),
             Err(SaveError::UnknownContainer(9))
         ));
-        let mut bytes = encode(&SaveFile::of(&game(), &TextStore::default(), &Prefs::default()))
-            .expect("encode");
+        let mut bytes = encode(&SaveFile::of(
+            &game(),
+            &TextStore::default(),
+            &Prefs::default(),
+        ))
+        .expect("encode");
         bytes.truncate(bytes.len() / 2);
         assert!(decode(&bytes).is_err());
     }
@@ -331,12 +340,12 @@ mod tests {
     #[test]
     fn newer_and_unknown_versions_are_refused() {
         let mut v = json!({ "version": sim_core::SAVE_VERSION + 1 });
-        assert!(matches!(
-            migrate(v.clone()),
-            Err(SaveError::TooNew { .. })
-        ));
+        assert!(matches!(migrate(v.clone()), Err(SaveError::TooNew { .. })));
         v["version"] = json!(0);
-        assert!(matches!(migrate(v), Err(SaveError::NoMigration { found: 0 })));
+        assert!(matches!(
+            migrate(v),
+            Err(SaveError::NoMigration { found: 0 })
+        ));
     }
 
     #[test]

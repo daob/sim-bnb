@@ -17,7 +17,11 @@ pub fn menu(ui: &mut egui::Ui, game: &mut GameState, persist: &mut Persist, in_g
             persist.save(game);
             ui.close();
         }
-        if ui.button("Load").on_hover_text("Load the saved game").clicked() {
+        if ui
+            .button("Load")
+            .on_hover_text("Load the saved game")
+            .clicked()
+        {
             persist.load();
             ui.close();
         }

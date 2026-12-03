@@ -327,7 +327,9 @@ mod tests {
         n.request(review_req(3));
         n.poll();
         let mut saved = TextStore::default();
-        saved.texts.insert(NarrationId(9), n.text(NarrationId(1)).unwrap().clone());
+        saved
+            .texts
+            .insert(NarrationId(9), n.text(NarrationId(1)).unwrap().clone());
         n.restore(saved.clone());
         assert_eq!(n.store(), &saved);
         n.poll();

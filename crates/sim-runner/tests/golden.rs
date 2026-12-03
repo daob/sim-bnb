@@ -1,0 +1,56 @@
+//! Golden seed (BAL-1): one 365-day game, Balanced strategy, seed 1, with the shipped tuning
+//! (`sim_content::load_tuning`, i.e. the GDD defaults plus `data/tuning.ron`).
+//!
+//! The end-state hash pins the whole game. If a change moves it on purpose (a rule or a
+//! tuning value), update the expected values here in the same PR and say why; the readable
+//! numbers below show what moved. If it moves by accident, something broke determinism or
+//! changed a rule.
+
+use sim_engine::Engine;
+use sim_runner::run;
+use sim_runner::strategies::{Strategy, StrategyBot};
+use sim_runner::summary::summarise;
+
+const SEED: u64 = 1;
+const DAYS: u32 = 365;
+
+/// Expected end state of the golden game.
+const HASH: u64 = 7_123_433_730_704_064_253;
+const NIGHTS_SOLD: u32 = 301;
+const RATING_X100: i64 = 853;
+const CASH_CENTS: i64 = 1_977_310;
+const HOST_HOURS: i64 = 1015;
+
+#[test]
+fn golden_balanced_seed_one_year() {
+    let tuning = sim_content::load_tuning().expect("tuning.ron");
+    let mut bot = StrategyBot::new(Strategy::balanced());
+    let (engine, rows) = run(SEED, DAYS, &mut bot, &tuning);
+    let w = engine.world();
+    let year = &summarise(&rows, w)[0];
+    let got = (
+        engine.state_hash(),
+        year.room_nights_sold,
+        (year.rating_end * 100.0).round() as i64,
+        w.cash().0,
+        year.host_hours.round() as i64,
+    );
+    eprintln!("golden: {got:?}");
+    assert_eq!(
+        got,
+        (HASH, NIGHTS_SOLD, RATING_X100, CASH_CENTS, HOST_HOURS),
+        "(hash, nights sold, rating ×100, cash in cents, host hours)"
+    );
+
+    // The same commands replayed give the same game.
+    let replayed = Engine::replay(
+        sim_core::NewGameConfig {
+            seed: SEED,
+            ..sim_core::NewGameConfig::default()
+        },
+        tuning,
+        engine.command_log(),
+        w.now(),
+    );
+    assert_eq!(replayed.state_hash(), engine.state_hash());
+}

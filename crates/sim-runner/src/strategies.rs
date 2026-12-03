@@ -447,7 +447,9 @@ impl StrategyBot {
                     g.wishlist_known && g.wishlist.iter().any(|a| TICKETED.contains(a))
                 });
                 if b.status == BookingStatus::Confirmed && b.ticket_warning.is_none() && ticketed {
-                    cmds.push(PlayerCommand::Demand(DemandCommand::SendTicketWarning(b.id)));
+                    cmds.push(PlayerCommand::Demand(DemandCommand::SendTicketWarning(
+                        b.id,
+                    )));
                 }
             }
             for r in world.stay.reviews.iter().filter(|r| r.reply.is_none()) {

@@ -113,7 +113,10 @@ fn rule_breaker_trips_with_guests_at_home_are_seen() {
             .iter()
             .filter(|v| v.rule == Rule::NoResident)
             .count() as u32;
-    assert!(seen > 0, "no NoResident evidence or violation in a year of trips");
+    assert!(
+        seen > 0,
+        "no NoResident evidence or violation in a year of trips"
+    );
 }
 
 #[test]

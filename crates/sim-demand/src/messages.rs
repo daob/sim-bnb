@@ -261,9 +261,7 @@ pub fn ticket_outcome(
 /// good tips raise Location). A Keukenhof wish in season gets the Keukenhof tip; any other
 /// wishlist a general local tip. `None` for an empty wishlist.
 pub fn local_tip(t: &DemandTuning, wishlist: &[Attraction], arrival: Date) -> Option<Note> {
-    if wishlist.contains(&Attraction::Keukenhof)
-        && crate::guests::in_keukenhof_season(t, arrival)
-    {
+    if wishlist.contains(&Attraction::Keukenhof) && crate::guests::in_keukenhof_season(t, arrival) {
         Some((FactTag::KeukenhofTip, t.local_tip_delta))
     } else if wishlist.is_empty() {
         None
@@ -318,7 +316,8 @@ fn checkin_notes(world: &mut World, ctx: &mut Ctx, id: BookingId) {
     {
         notes.extend(local_tip(t, &g.wishlist, world.clock.date_of(b.arrival)));
     }
-    let ticketed = guest.is_some_and(|g| g.wishlist.iter().any(|a| t.ticket_attractions.contains(a)));
+    let ticketed =
+        guest.is_some_and(|g| g.wishlist.iter().any(|a| t.ticket_attractions.contains(a)));
     let mut missed = false;
     if ticketed {
         let peak = in_ticket_peak(t, world.clock.date_of(b.arrival));
@@ -419,6 +418,28 @@ mod tests {
         assert_eq!(
             host_note(ReplyTier::Slow, &t),
             Some((FactTag::SlowReplies, -0.3))
+        );
+    }
+
+    #[test]
+    fn local_tip_for_a_known_wishlist() {
+        let t = DemandTuning::default();
+        let april = Date::new(2027, 4, 10);
+        let june = Date::new(2027, 6, 10);
+        let tip = |w: &[Attraction], d| local_tip(&t, w, d);
+        assert_eq!(tip(&[], april), None);
+        assert_eq!(
+            tip(&[Attraction::CentreCanals, Attraction::Keukenhof], april),
+            Some((FactTag::KeukenhofTip, 0.3))
+        );
+        // Out of season the Keukenhof wish gets the general tip.
+        assert_eq!(
+            tip(&[Attraction::Keukenhof], june),
+            Some((FactTag::GreatTip, 0.3))
+        );
+        assert_eq!(
+            tip(&[Attraction::DiemerparkMuiden], june),
+            Some((FactTag::GreatTip, 0.3))
         );
     }
 

@@ -222,7 +222,7 @@ fn task_card(
                 });
         })
         .response;
-    resp.context_menu(|ui| {
+    resp.interact(egui::Sense::click()).context_menu(|ui| {
         ui.label("Assign to");
         for c in cols {
             let Some(wk) = c.worker else { continue };

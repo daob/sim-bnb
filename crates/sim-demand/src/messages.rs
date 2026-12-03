@@ -18,7 +18,7 @@
 
 use sim_core::domain::guests::GuestMessage;
 use sim_core::domain::guests::{
-    Booking, BookingStatus, DemandEvent, DemandTuning, MessageTopic, ReplyStyle,
+    Attraction, Booking, BookingStatus, DemandEvent, DemandTuning, MessageTopic, ReplyStyle,
 };
 use sim_core::domain::household::WorkKind;
 use sim_core::domain::stay::FactTag;
@@ -256,8 +256,23 @@ pub fn ticket_outcome(
     }
 }
 
+/// The local-tip delight for a guest whose wishlist the host learned before arrival
+/// (GDD "Why they come": a wish the guest fulfils with the host's help adds a delight, and
+/// good tips raise Location). A Keukenhof wish in season gets the Keukenhof tip; any other
+/// wishlist a general local tip. `None` for an empty wishlist.
+pub fn local_tip(t: &DemandTuning, wishlist: &[Attraction], arrival: Date) -> Option<Note> {
+    if wishlist.contains(&Attraction::Keukenhof) && crate::guests::in_keukenhof_season(t, arrival) {
+        Some((FactTag::KeukenhofTip, t.local_tip_delta))
+    } else if wishlist.is_empty() {
+        None
+    } else {
+        Some((FactTag::GreatTip, t.local_tip_delta))
+    }
+}
+
 /// Add check-in notes to stays that STY-1 has opened: `CheckInWait` for a fallback
-/// check-in, the reply tier's Host note, and the ticket outcome. Notes wait until the stay
+/// check-in, the reply tier's Host note, a local tip when the wishlist was known before
+/// arrival (personal or saved replies), and the ticket outcome. Notes wait until the stay
 /// record exists (Stay runs after Demand in a tick); a booking that leaves first is dropped.
 pub fn apply_due_notes(world: &mut World, ctx: &mut Ctx) {
     let due: Vec<BookingId> = world.demand.notes_due.iter().copied().collect();
@@ -293,12 +308,16 @@ fn checkin_notes(world: &mut World, ctx: &mut Ctx, id: BookingId) {
     if fallback {
         notes.push((FactTag::CheckInWait, t.checkin_wait_delta));
     }
-    notes.extend(host_note(reply_tier(b, now, t), t));
-    let ticketed = world
-        .demand
-        .guests
-        .get(&b.guest)
-        .is_some_and(|g| g.wishlist.iter().any(|a| t.ticket_attractions.contains(a)));
+    let tier = reply_tier(b, now, t);
+    notes.extend(host_note(tier, t));
+    let guest = world.demand.guests.get(&b.guest);
+    if matches!(tier, ReplyTier::Personal | ReplyTier::Saved)
+        && let Some(g) = guest
+    {
+        notes.extend(local_tip(t, &g.wishlist, world.clock.date_of(b.arrival)));
+    }
+    let ticketed =
+        guest.is_some_and(|g| g.wishlist.iter().any(|a| t.ticket_attractions.contains(a)));
     let mut missed = false;
     if ticketed {
         let peak = in_ticket_peak(t, world.clock.date_of(b.arrival));
@@ -399,6 +418,28 @@ mod tests {
         assert_eq!(
             host_note(ReplyTier::Slow, &t),
             Some((FactTag::SlowReplies, -0.3))
+        );
+    }
+
+    #[test]
+    fn local_tip_for_a_known_wishlist() {
+        let t = DemandTuning::default();
+        let april = Date::new(2027, 4, 10);
+        let june = Date::new(2027, 6, 10);
+        let tip = |w: &[Attraction], d| local_tip(&t, w, d);
+        assert_eq!(tip(&[], april), None);
+        assert_eq!(
+            tip(&[Attraction::CentreCanals, Attraction::Keukenhof], april),
+            Some((FactTag::KeukenhofTip, 0.3))
+        );
+        // Out of season the Keukenhof wish gets the general tip.
+        assert_eq!(
+            tip(&[Attraction::Keukenhof], june),
+            Some((FactTag::GreatTip, 0.3))
+        );
+        assert_eq!(
+            tip(&[Attraction::DiemerparkMuiden], june),
+            Some((FactTag::GreatTip, 0.3))
         );
     }
 

@@ -84,6 +84,20 @@ jobs:
             target/wasm32-unknown-unknown/wasm-release/game.wasm
           cp web/* dist/
           ls -la dist
+      - name: Install wasm-opt (binaryen)
+        run: |
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_124/binaryen-version_124-x86_64-linux.tar.gz \
+            | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_124/bin" >> "$GITHUB_PATH"
+      - name: Shrink the wasm with wasm-opt -Oz
+        # The features are the wasm32-unknown-unknown defaults (the target_features section
+        # is stripped, so wasm-opt cannot read them).
+        run: |
+          wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+            --enable-mutable-globals --enable-reference-types --enable-multivalue \
+            -o dist/game_bg.wasm dist/game_bg.wasm
+          ls -la dist/game_bg.wasm
+          echo "gzipped: $(gzip -9 -c dist/game_bg.wasm | wc -c) bytes"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -20,6 +20,10 @@ Web build (what CI deploys):
 cargo build -p game --target wasm32-unknown-unknown --profile wasm-release
 wasm-bindgen --target web --no-typescript --out-dir dist --out-name game \
   target/wasm32-unknown-unknown/wasm-release/game.wasm
+# Optional, CI does it: shrink with binaryen's wasm-opt (about 25% smaller)
+wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+  --enable-mutable-globals --enable-reference-types --enable-multivalue \
+  -o dist/game_bg.wasm dist/game_bg.wasm
 cp web/* dist/ && python3 -m http.server -d dist 8080
 ```
 

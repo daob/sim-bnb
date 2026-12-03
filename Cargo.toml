@@ -49,8 +49,34 @@ ron = "0.12"
 rand_core = "0.9"
 rand_chacha = { version = "0.9", features = ["serde"] }
 proptest = "1.12"
-bevy = "0.20.1"
-bevy_egui = "0.43.1"
+# Bevy is trimmed to what the game uses: 2D sprites and meshes, winit, WebGL2 and the asset
+# loader that egui needs. All text is drawn by egui, so bevy_text is off too. The default
+# features (3D, PBR, glTF, audio, gamepads, bevy_ui, text, scenes, picking) made the wasm
+# build several times bigger.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_log",
+    "bevy_asset",
+    "bevy_winit",
+    "bevy_window",
+    "x11",
+    "wayland",
+    "webgl2",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_sprite",
+    "bevy_sprite_render",
+    "mouse",
+    "keyboard",
+    "touch",
+] }
+bevy_egui = { version = "0.43.1", default-features = false, features = [
+    "render",
+    "default_fonts",
+    "manage_clipboard",
+] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
@@ -81,4 +107,5 @@ codegen-units = 1
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
+lto = "fat"
 strip = true

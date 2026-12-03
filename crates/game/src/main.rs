@@ -1,10 +1,11 @@
 //! SimBnB game binary (native and wasm).
 //!
 //! Layout: [`driver`] runs the simulation at the chosen speed; [`ui`] draws egui panels,
-//! one file per panel so UI tickets do not collide. The house view (Bevy 2D) comes in
-//! ticket UI-3.
+//! one file per panel so UI tickets do not collide; [`house_view`] draws the Bevy 2D
+//! cutaway of the house in the space the panels leave free.
 
 mod driver;
+mod house_view;
 mod persist;
 mod ui;
 
@@ -23,14 +24,10 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
+        .add_plugins(house_view::HouseViewPlugin)
         .insert_resource(driver::GameState::new_default())
         .init_resource::<persist::Persist>()
-        .add_systems(Startup, setup)
         .add_systems(Update, (driver::advance, persist::poll))
         .add_systems(EguiPrimaryContextPass, ui::draw)
         .run();
-}
-
-fn setup(mut commands: Commands) {
-    commands.spawn(Camera2d);
 }

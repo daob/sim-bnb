@@ -212,6 +212,19 @@ fn try_request(
         expires,
     });
     ctx.emit(SimEventKind::Demand(DemandEvent::RequestReceived(id)));
+    instant_book(world, ctx, id);
+}
+
+/// Book request `id` at once if it matches the instant-book rules (GDD "Pacing: rules, not
+/// clicks"). A request that cannot be booked stays in the inbox.
+pub fn instant_book(world: &mut World, ctx: &mut Ctx, id: RequestId) {
+    let Some(req) = world.demand.request(id) else {
+        return;
+    };
+    let party = world.demand.guests.get(&req.guest).map_or(1, |g| g.party);
+    if world.demand.instant_book.accepts(party, req.nights) {
+        let _ = book(world, ctx, id, None);
+    }
 }
 
 /// Drop requests whose TTL has run out.
@@ -378,6 +391,14 @@ pub fn handle(world: &mut World, cmd: &DemandCommand, ctx: &mut Ctx) -> CommandO
         }
         DemandCommand::SetCatDisclosed(on) => {
             world.demand.cat_disclosed = *on;
+            applied()
+        }
+        DemandCommand::SetInstantBook(rules) => {
+            if rules.max_party == 0 || rules.min_nights == 0 || rules.min_nights > rules.max_nights
+            {
+                return rejected("bad_rules");
+            }
+            world.demand.instant_book = *rules;
             applied()
         }
         DemandCommand::Accept(id) => book(world, ctx, *id, None),

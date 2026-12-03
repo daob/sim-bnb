@@ -7,7 +7,7 @@ use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::guests::{
-    Booking, BookingRequest, BookingStatus, Channel, DemandCommand, DemandTuning,
+    Booking, BookingRequest, BookingStatus, Channel, DemandCommand, DemandTuning, InstantBook,
 };
 use sim_core::domain::rules::VatRegime;
 use sim_core::ids::RequestId;
@@ -19,6 +19,44 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default)]
 pub struct Form {
     counter: BTreeMap<RequestId, u32>,
+}
+
+/// The instant-book rules: on/off and the filters. Sends a command when they change.
+fn instant_book(
+    ui: &mut egui::Ui,
+    rules: InstantBook,
+    t: &DemandTuning,
+    cmds: &mut Vec<PlayerCommand>,
+) {
+    let mut r = rules;
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut r.enabled, "Instant book")
+            .on_hover_text(format!(
+                "Accept matching requests at once, so you don't have to answer them. Platforms \
+             rank instant-book listings higher: about {:.0}% more requests. You can't turn \
+             away a guest who matches.",
+                (t.instant_book_visibility - 1.0) * 100.0
+            ));
+        ui.add_enabled_ui(r.enabled, |ui| {
+            ui.label("up to");
+            ui.add(egui::DragValue::new(&mut r.max_party).range(1..=t.max_guests as u8));
+            ui.label("guests,");
+            let max = r.max_nights;
+            ui.add(egui::DragValue::new(&mut r.min_nights).range(1..=max));
+            ui.label("to");
+            let min = r.min_nights;
+            ui.add(egui::DragValue::new(&mut r.max_nights).range(min..=28));
+            ui.label("nights");
+        });
+    });
+    ui.weak(if r.enabled {
+        "Requests outside these rules wait here for you, for up to 24 game hours."
+    } else {
+        "Every request waits here for you, for up to 24 game hours."
+    });
+    if r != rules {
+        cmds.push(PlayerCommand::Demand(DemandCommand::SetInstantBook(r)));
+    }
 }
 
 /// Host fee on a booking through `channel` (GDD channel table).
@@ -59,6 +97,8 @@ pub fn accept_effect(world: &World, t: &sim_core::Tuning, req: &BookingRequest) 
 pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec<PlayerCommand>) {
     let w = game.engine.world();
     let t = game.engine.tuning();
+    instant_book(ui, w.demand.instant_book, &t.demand, cmds);
+    ui.add_space(8.0);
     ui.heading("Booking requests");
     if w.demand.requests.is_empty() {
         ui.weak(

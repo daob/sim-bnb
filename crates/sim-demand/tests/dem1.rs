@@ -503,3 +503,72 @@ fn settings_commands() {
     g.cmd(DemandCommand::SetCatDisclosed(true));
     assert!(g.world.demand.channel_manager && g.world.demand.cat_disclosed);
 }
+
+/// Instant book (GDD "Pacing: rules, not clicks"): matching requests are booked at once,
+/// the rest wait in the inbox.
+#[test]
+fn instant_book_books_matching_requests_and_leaves_the_rest() {
+    use sim_core::domain::guests::InstantBook;
+    let rules = InstantBook {
+        enabled: true,
+        max_party: 2,
+        min_nights: 2,
+        max_nights: 7,
+    };
+    assert!(rules.accepts(2, 2));
+    assert!(!rules.accepts(3, 2), "party too big");
+    assert!(!rules.accepts(2, 1), "too short");
+    assert!(!rules.accepts(2, 8), "too long");
+    assert!(!InstantBook::default().accepts(1, 2), "off by default");
+
+    let mut g = Game::new(1);
+    assert_eq!(
+        g.cmd(DemandCommand::SetInstantBook(rules)),
+        CommandOutcome::Applied
+    );
+    let mut booked = 0;
+    let mut waiting = 0;
+    for d in 0..120 {
+        g.day_start(d);
+        for r in &g.world.demand.requests {
+            let party = g.world.demand.guests[&r.guest].party;
+            assert!(
+                !rules.accepts(party, r.nights),
+                "a matching request was left waiting"
+            );
+            waiting += 1;
+        }
+        g.world.demand.requests.clear();
+    }
+    for b in g.world.demand.bookings.values() {
+        assert!(rules.accepts(b.party, b.nights));
+        booked += 1;
+    }
+    assert!(
+        booked > 0 && waiting > 0,
+        "booked {booked}, waiting {waiting}"
+    );
+}
+
+#[test]
+fn instant_book_raises_the_request_rate_and_rejects_bad_rules() {
+    use sim_core::domain::guests::InstantBook;
+    let mut g = Game::new(1);
+    let bad = InstantBook {
+        enabled: true,
+        min_nights: 3,
+        max_nights: 2,
+        ..InstantBook::default()
+    };
+    assert!(matches!(
+        g.cmd(DemandCommand::SetInstantBook(bad)),
+        CommandOutcome::Rejected(_)
+    ));
+    let off = sim_demand::rate::day_factor(&g.world, &g.tuning.demand, Day(0));
+    g.cmd(DemandCommand::SetInstantBook(InstantBook {
+        enabled: true,
+        ..InstantBook::default()
+    }));
+    let on = sim_demand::rate::day_factor(&g.world, &g.tuning.demand, Day(0));
+    assert!((on / off - g.tuning.demand.instant_book_visibility).abs() < 1e-9);
+}

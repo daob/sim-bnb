@@ -75,6 +75,7 @@ pub fn command_label(cmd: &PlayerCommand) -> String {
             D::ReplyToMessage { .. } => "reply".into(),
             D::SendTicketWarning(_) => "ticket tip".into(),
             D::SetCatDisclosed(on) => format!("cat on listing {}", on_off(*on)),
+            D::SetInstantBook(r) => format!("instant book {}", on_off(r.enabled)),
         },
         PlayerCommand::House(h) => match h {
             H::SetRole { role, .. } => {

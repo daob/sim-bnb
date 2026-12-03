@@ -2945,12 +2945,15 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
+ "js-sys",
  "narrator",
  "narrator-webllm",
  "sim-content",
  "sim-core",
  "sim-demand",
  "sim-engine",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -5103,6 +5106,8 @@ dependencies = [
 name = "sim-engine"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide 0.8.9",
+ "narrator",
  "proptest",
  "serde",
  "serde_json",

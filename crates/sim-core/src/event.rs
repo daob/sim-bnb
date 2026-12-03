@@ -7,6 +7,7 @@ use crate::domain::guests::DemandEvent;
 use crate::domain::house::HouseEvent;
 use crate::domain::household::HouseholdEvent;
 use crate::domain::ops::OpsEvent;
+use crate::domain::progress::ProgressEvent;
 use crate::domain::rules::RulesEvent;
 use crate::domain::stay::StayEvent;
 use crate::time::Tick;
@@ -33,6 +34,8 @@ pub enum SimEventKind {
     Events(EventsEvent),
     /// Engine-level notices (day started, game over…), as a key.
     Engine(String),
+    /// Campaign, Life score and fail states.
+    Progress(ProgressEvent),
 }
 
 /// A timestamped event.

@@ -44,4 +44,4 @@ pub use world::{NewGameConfig, World};
 
 /// Save-format version of [`World`]. Bump when a serialized field changes meaning,
 /// and add a migration in `sim-engine`.
-pub const SAVE_VERSION: u32 = 1;
+pub const SAVE_VERSION: u32 = 2;

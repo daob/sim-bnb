@@ -87,6 +87,27 @@ pub fn decide(world: &mut World, ctx: &mut Ctx, today: Day) {
     ctx.emit(SimEventKind::Rules(RulesEvent::PermitDecided { granted }));
 }
 
+/// Reinstate a withdrawn permit once progression granted the appeal against that
+/// withdrawal (PRG-1, `ProgressState::appeal`). Earlier serious violations stop counting
+/// toward withdrawal; the next withdrawal is final.
+pub fn reinstate_after_appeal(world: &mut World, ctx: &mut Ctx, today: Day) {
+    let PermitStatus::Withdrawn { since } = world.rules.permit else {
+        return;
+    };
+    let granted = world
+        .progress
+        .appeal
+        .as_ref()
+        .is_some_and(|a| a.withdrawn_since == since && a.outcome == Some(true));
+    if granted {
+        world.rules.permit = PermitStatus::Granted { since: today };
+        world.rules.permit_reinstated = Some(today);
+        ctx.emit(SimEventKind::Rules(RulesEvent::PermitDecided {
+            granted: true,
+        }));
+    }
+}
+
 /// `RulesCommand::Complete`: pay the item's fee and do its paperwork once.
 pub fn complete(world: &mut World, ctx: &Ctx, item: ComplianceItem) -> CommandOutcome {
     if world.rules.has(item) {
@@ -236,6 +257,52 @@ mod tests {
 
     fn ctx_at<'a>(t: &'a Tuning, w: &World, ev: &'a mut Vec<sim_core::SimEvent>) -> Ctx<'a> {
         Ctx::new(t, w.now(), ev)
+    }
+
+    #[test]
+    fn a_granted_appeal_reinstates_the_permit_once() {
+        use sim_core::domain::progress::Appeal;
+        use sim_core::domain::rules::Violation;
+        let t = Tuning::default();
+        let mut w = world(&t);
+        for _ in 0..3 {
+            w.rules.violations.push(Violation {
+                rule: Rule::NoResident,
+                day: Day(10),
+                fine: Cents::euros(3000),
+                serious: true,
+            });
+        }
+        w.rules.permit = PermitStatus::Withdrawn { since: Day(10) };
+        let mut appeal = Appeal {
+            withdrawn_since: Day(10),
+            decision: Day(100),
+            violations_at_open: 3,
+            unpermitted_at_open: 0,
+            outcome: None,
+        };
+        w.progress.appeal = Some(appeal.clone());
+        let mut ev = Vec::new();
+        let mut ctx = ctx_at(&t, &w, &mut ev);
+        reinstate_after_appeal(&mut w, &mut ctx, Day(50));
+        assert!(
+            matches!(w.rules.permit, PermitStatus::Withdrawn { .. }),
+            "pending"
+        );
+        appeal.outcome = Some(true);
+        w.progress.appeal = Some(appeal.clone());
+        reinstate_after_appeal(&mut w, &mut ctx, Day(101));
+        assert_eq!(w.rules.permit, PermitStatus::Granted { since: Day(101) });
+        assert_eq!(w.rules.serious_violations(), 0, "old strikes stop counting");
+        // A later withdrawal is not covered by the used appeal.
+        w.rules.permit = PermitStatus::Withdrawn { since: Day(300) };
+        reinstate_after_appeal(&mut w, &mut ctx, Day(301));
+        assert!(matches!(w.rules.permit, PermitStatus::Withdrawn { .. }));
+        let granted = ev
+            .iter()
+            .filter(|e| e.kind == SimEventKind::Rules(RulesEvent::PermitDecided { granted: true }))
+            .count();
+        assert_eq!(granted, 1);
     }
 
     #[test]

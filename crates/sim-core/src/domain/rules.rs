@@ -245,6 +245,10 @@ pub struct RulesState {
     /// Consecutive guest nights with no resident at home.
     #[serde(default)]
     pub no_resident_streak: u32,
+    /// Day the permit was reinstated after a granted appeal (PRG-1); serious violations
+    /// before it no longer count toward withdrawal.
+    #[serde(default)]
+    pub permit_reinstated: Option<Day>,
 }
 
 impl RulesState {
@@ -279,9 +283,13 @@ impl RulesState {
             .count()
     }
 
-    /// Serious violations on record.
+    /// Serious violations on record since the permit was last reinstated after an appeal
+    /// (all of them if it never was): the count toward withdrawal.
     pub fn serious_violations(&self) -> usize {
-        self.violations.iter().filter(|v| v.serious).count()
+        self.violations
+            .iter()
+            .filter(|v| v.serious && self.permit_reinstated.is_none_or(|d| v.day >= d))
+            .count()
     }
 
     /// Policy cards in effect on `day`.
@@ -331,6 +339,7 @@ impl Default for RulesState {
             policies: Vec::new(),
             paid_nights_ytd: 0,
             no_resident_streak: 0,
+            permit_reinstated: None,
         }
     }
 }

@@ -12,10 +12,12 @@ mod house;
 mod money;
 mod new_game;
 mod pricing;
+mod saves;
 mod top_bar;
 
 use crate::driver::GameState;
 use crate::house_view::{self, HouseView};
+use crate::persist::Persist;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::PlayerCommand;
@@ -50,6 +52,7 @@ pub struct UiState {
 pub fn draw(
     mut contexts: EguiContexts,
     mut game: ResMut<GameState>,
+    mut persist: ResMut<Persist>,
     mut state: Local<UiState>,
     mut view: ResMut<HouseView>,
 ) -> Result {
@@ -62,11 +65,15 @@ pub fn draw(
             .max_rect(ctx.viewport_rect()),
     );
     let state = &mut *state;
+    if persist.take_loaded() {
+        state.started = true;
+    }
 
     if !state.started {
         view.hide();
         let mut start = None;
         egui::CentralPanel::default().show(&mut root, |ui| {
+            ui.horizontal(|ui| saves::menu(ui, &mut game, &mut persist, false));
             start = new_game::show(ui, &mut state.new_game);
         });
         if let Some(setup) = start {
@@ -76,7 +83,12 @@ pub fn draw(
         return Ok(());
     }
 
-    egui::Panel::top("top_bar").show(&mut root, |ui| top_bar::show(ui, &mut game));
+    egui::Panel::top("top_bar").show(&mut root, |ui| {
+        ui.horizontal(|ui| {
+            saves::menu(ui, &mut game, &mut persist, true);
+            top_bar::show(ui, &mut game);
+        })
+    });
     egui::Panel::right("feed")
         .default_size(280.0)
         .show(&mut root, |ui| feed::show(ui, &game));

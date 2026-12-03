@@ -9,6 +9,7 @@ use crate::domain::guests::DemandTuning;
 use crate::domain::house::HouseTuning;
 use crate::domain::household::HouseholdTuning;
 use crate::domain::ops::OpsTuning;
+use crate::domain::progress::ProgressTuning;
 use crate::domain::rules::RulesTuning;
 use crate::domain::stay::StayTuning;
 use serde::{Deserialize, Serialize};
@@ -35,4 +36,6 @@ pub struct Tuning {
     pub finance: FinanceTuning,
     /// Events.
     pub events: EventsTuning,
+    /// Campaign, Life score and fail states.
+    pub progress: ProgressTuning,
 }

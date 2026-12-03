@@ -3,7 +3,7 @@
 
 use crate::workers::{can_do, role_of};
 use sim_core::domain::guests::Lang;
-use sim_core::domain::ops::{HelpKind, OpsCommand, Staff, Worker};
+use sim_core::domain::ops::{HelpKind, OpsCommand, Staff, TaskKind, TaskStatus, Worker};
 use sim_core::rng::{range_inclusive, uniform};
 use sim_core::{Account, Cents, CommandOutcome, Ctx, StreamId, World};
 
@@ -90,6 +90,31 @@ pub fn handle(world: &mut World, cmd: &OpsCommand, ctx: &mut Ctx) -> CommandOutc
                 k.pinned = true;
             }
         }
+        OpsCommand::Unassign(task) => {
+            let Some(k) = world.ops.tasks.get_mut(task).filter(|k| k.is_open()) else {
+                return rejected("unknown_task");
+            };
+            k.pinned = false;
+            if k.status == TaskStatus::Pending {
+                k.assigned = None;
+            }
+        }
+        OpsCommand::SetUsual { kind, worker } => match worker {
+            None => {
+                world.ops.usual.remove(kind);
+            }
+            Some(w) => {
+                // Maintenance carries data, so it cannot be a JSON map key in a save; it is
+                // host-only anyway.
+                if matches!(kind, TaskKind::Maintenance(_)) {
+                    return rejected("host_only_task");
+                }
+                if !role_of(world, *w).is_some_and(|r| can_do(r, *kind)) {
+                    return rejected("worker_cannot_do_task");
+                }
+                world.ops.usual.insert(*kind, *w);
+            }
+        },
         OpsCommand::SetBreakfastTier(tier) => ops.breakfast_tier = *tier,
         OpsCommand::SetToiletriesTier(tier) => ops.toiletries_tier = *tier,
         OpsCommand::SetChatMinutes(m) => {
@@ -117,6 +142,7 @@ pub fn handle(world: &mut World, cmd: &OpsCommand, ctx: &mut Ctx) -> CommandOutc
                     k.pinned = false;
                 }
             }
+            ops.usual.retain(|_, w| *w != Worker::Staff(*id));
         }
         OpsCommand::SetLaundryService(on) => ops.laundry_service = *on,
         OpsCommand::SetGroceryDelivery(on) => ops.grocery_delivery = *on,

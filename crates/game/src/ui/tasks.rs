@@ -1,6 +1,9 @@
 //! Task board: open tasks in one column per worker. Drag a task onto a worker to assign
-//! (and pin) it, or right-click it for the same choice. Below: paid help, menu tiers, chat
-//! time, services and stock (GDD "Operations: tasks, time and energy").
+//! (and pin) it, or right-click it for the same choice. Each column says whether that
+//! person can work right now, each card says who will do it or why it waits, and "Done
+//! today" shows who did what and how well. Below: who usually does each kind of task, paid
+//! help, menu tiers, chat time, services and stock (GDD "Operations: tasks, time and
+//! energy").
 
 use super::bookings::{room_name, short_date};
 use super::common::{BAD, GOOD, WARN};
@@ -9,10 +12,10 @@ use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::house::Tier;
 use sim_core::domain::household::MemberRole;
-use sim_core::domain::ops::{HelpKind, OpsCommand, OpsTuning, Task, TaskStatus, Worker};
+use sim_core::domain::ops::{HelpKind, OpsCommand, OpsTuning, Task, TaskKind, TaskStatus, Worker};
 use sim_core::ids::TaskId;
 use sim_core::{Cents, PlayerCommand, Tick, World};
-use sim_ops::workers::{can_do, role_of};
+use sim_ops::workers::{Busy, busy_reason, can_do, candidates, role_of};
 
 /// Form state: a note about the last drop, and the chat minutes being typed.
 #[derive(Debug, Default)]
@@ -25,23 +28,17 @@ pub struct Form {
 struct Column {
     worker: Option<Worker>,
     name: String,
-    away: bool,
 }
 
 fn columns(w: &World) -> Vec<Column> {
-    let today = w.today();
     let mut cols = vec![Column {
         worker: None,
         name: "Not assigned".into(),
-        away: false,
     }];
     for m in &w.household.members {
-        let away = match m.role {
-            MemberRole::Host => w.household.host_off_on(today),
-            MemberRole::Teen => w.ops.teen_absent,
-            MemberRole::Partner => false,
-            MemberRole::Child => continue,
-        };
+        if m.role == MemberRole::Child {
+            continue;
+        }
         let name = if m.role == MemberRole::Host {
             "You".to_string()
         } else {
@@ -50,14 +47,12 @@ fn columns(w: &World) -> Vec<Column> {
         cols.push(Column {
             worker: Some(Worker::Member(m.id)),
             name,
-            away,
         });
     }
     for s in &w.ops.staff {
         cols.push(Column {
             worker: Some(Worker::Staff(s.id)),
             name: format!("{} ({})", s.name, labels::help(s.kind).to_lowercase()),
-            away: w.ops.absent.contains(&s.id),
         });
     }
     if w.ops
@@ -68,7 +63,6 @@ fn columns(w: &World) -> Vec<Column> {
         cols.push(Column {
             worker: Some(Worker::Service),
             name: "Outside service".into(),
-            away: false,
         });
     }
     cols
@@ -83,9 +77,61 @@ fn hhmm(t: Tick) -> String {
     format!("{:02}:{:02}", t.hour(), t.minute())
 }
 
+/// The board's short name for a worker ("You", "Sam (partner)", …).
+fn name_of(cols: &[Column], worker: Worker) -> String {
+    cols.iter()
+        .find(|c| c.worker == Some(worker))
+        .map_or_else(|| "someone who left".into(), |c| c.name.clone())
+}
+
+/// Why someone cannot work now, in words.
+fn busy_text(why: Busy, t: &OpsTuning) -> String {
+    match why {
+        Busy::OffHours => format!(
+            "off duty (works {:02}:00–{:02}:00)",
+            t.work_hours.0, t.work_hours.1
+        ),
+        Busy::HostOff => "off today (day off, burnout or hours limit)".into(),
+        Busy::AtJob => format!("at their job until {:02}:00", t.partner_job_hours.1),
+        Busy::Unwilling => "unhappy: will not help (see Family)".into(),
+        Busy::NoDeal => "no paid deal today (see Family)".into(),
+        Busy::AtSchool => format!("at school until {:02}:00", t.teen_school_hours.1),
+        Busy::NoShow => "did not show up today".into(),
+        Busy::Unknown => "cannot do tasks".into(),
+    }
+}
+
+/// What the card says about who does it: the worker on it, why the chosen person waits,
+/// or whom the board will pick.
+fn who_line(w: &World, t: &OpsTuning, task: &Task, cols: &[Column]) -> (String, egui::Color32) {
+    let now = w.now();
+    let at = now.max(task.earliest);
+    let grey = egui::Color32::GRAY;
+    match (task.status, task.assigned) {
+        (TaskStatus::InProgress, Some(wk)) => (format!("{} is on it", name_of(cols, wk)), GOOD),
+        (_, Some(wk)) if task.pinned => match busy_reason(w, t, wk, at, true) {
+            Some(why) => (
+                format!("Waits: {} is {}", name_of(cols, wk), busy_text(why, t)),
+                WARN,
+            ),
+            None => (format!("{} will do it", name_of(cols, wk)), grey),
+        },
+        _ => {
+            let pick = candidates(w, task.kind)
+                .into_iter()
+                .find(|&c| busy_reason(w, t, c, at, false).is_none());
+            match pick {
+                Some(c) => (format!("Auto: {}", name_of(cols, c)), grey),
+                None => ("Nobody free to do this".into(), BAD),
+            }
+        }
+    }
+}
+
 /// Draw the board.
 pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec<PlayerCommand>) {
     let w = game.engine.world();
+    let tuning = &game.engine.tuning().ops;
     let mut open: Vec<&Task> = w.ops.tasks.values().filter(|t| t.is_open()).collect();
     open.sort_by_key(|t| (t.earliest, t.id));
     let cols = columns(w);
@@ -94,12 +140,15 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
 
     ui.horizontal(|ui| {
         ui.heading("Tasks");
-        ui.weak("Drag a task onto a person to assign it, or right-click it.");
+        ui.weak(
+            "Drag a task onto a person to assign it, or right-click it. \
+             Drop it on \"Not assigned\" to let the game choose again.",
+        );
     });
     if let Some(n) = &form.note {
         ui.colored_label(WARN, n);
     }
-    let mut drop: Option<(TaskId, Worker)> = None;
+    let mut drop: Option<(TaskId, Option<Worker>)> = None;
     egui::ScrollArea::horizontal().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             for col in &cols {
@@ -108,12 +157,8 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
                     ui.vertical(|ui| {
                         ui.set_width(200.0);
                         ui.set_min_height(160.0);
-                        ui.horizontal(|ui| {
-                            ui.strong(&col.name);
-                            if col.away {
-                                ui.colored_label(BAD, "away today");
-                            }
-                        });
+                        ui.strong(&col.name);
+                        column_status(ui, w, tuning, col.worker);
                         if let (Some(t), Some(wk)) = (dragged, col.worker) {
                             if allowed(w, wk, t) {
                                 ui.colored_label(GOOD, "can do this");
@@ -122,31 +167,34 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
                             }
                         }
                         for t in open.iter().filter(|t| t.assigned == col.worker) {
-                            task_card(ui, w, t, &cols, &mut drop);
+                            task_card(ui, w, tuning, t, &cols, &mut drop);
                         }
                     });
                 });
-                if let (Some(id), Some(worker)) = (payload, col.worker) {
-                    drop = Some((*id, worker));
+                if let Some(id) = payload {
+                    drop = Some((*id, col.worker));
                 }
             }
         });
     });
-    if let Some((id, worker)) = drop
+    if let Some((id, target)) = drop
         && let Some(task) = w.ops.tasks.get(&id)
     {
-        let col = cols.iter().find(|c| c.worker == Some(worker));
-        let who = col.map_or("?", |c| c.name.as_str());
-        if task.assigned == Some(worker) && task.pinned {
-            form.note = None;
-        } else if allowed(w, worker, task) {
-            form.note = None;
-            cmds.push(PlayerCommand::Ops(OpsCommand::Assign { task: id, worker }));
-        } else {
-            form.note = Some(format!(
-                "{who} cannot do {}.",
-                labels::task(task.kind).to_lowercase()
-            ));
+        form.note = None;
+        match target {
+            None if task.pinned => cmds.push(PlayerCommand::Ops(OpsCommand::Unassign(id))),
+            None => {}
+            Some(worker) if task.assigned == Some(worker) && task.pinned => {}
+            Some(worker) if allowed(w, worker, task) => {
+                cmds.push(PlayerCommand::Ops(OpsCommand::Assign { task: id, worker }));
+            }
+            Some(worker) => {
+                form.note = Some(format!(
+                    "{} cannot do {}.",
+                    name_of(&cols, worker),
+                    labels::task(task.kind).to_lowercase()
+                ));
+            }
         }
     }
     if open.is_empty() {
@@ -154,6 +202,12 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
     }
 
     ui.add_space(8.0);
+    egui::CollapsingHeader::new("Done today")
+        .default_open(true)
+        .show(ui, |ui| done_today(ui, w, &cols));
+    egui::CollapsingHeader::new("Who usually does what")
+        .default_open(true)
+        .show(ui, |ui| usual_grid(ui, w, &cols, cmds));
     egui::CollapsingHeader::new("Help, menu and supplies")
         .default_open(true)
         .show(ui, |ui| {
@@ -164,9 +218,10 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
 fn task_card(
     ui: &mut egui::Ui,
     w: &World,
+    tuning: &OpsTuning,
     t: &Task,
     cols: &[Column],
-    drop: &mut Option<(TaskId, Worker)>,
+    drop: &mut Option<(TaskId, Option<Worker>)>,
 ) {
     let now = w.now();
     let resp = ui
@@ -215,6 +270,8 @@ fn task_card(
                             ui.colored_label(BAD, "late");
                         }
                     });
+                    let (who, colour) = who_line(w, tuning, t, cols);
+                    ui.colored_label(colour, who);
                     if t.status == TaskStatus::InProgress && t.work_min > 0 {
                         let f = (t.done_min / f64::from(t.work_min)).clamp(0.0, 1.0);
                         ui.add(egui::ProgressBar::new(f as f32).desired_height(6.0));
@@ -230,11 +287,140 @@ fn task_card(
                 .add_enabled(allowed(w, wk, t), egui::Button::new(&c.name))
                 .clicked()
             {
-                *drop = Some((t.id, wk));
+                *drop = Some((t.id, Some(wk)));
                 ui.close();
             }
         }
+        if t.pinned && ui.button("Let the game choose").clicked() {
+            *drop = Some((t.id, None));
+            ui.close();
+        }
     });
+}
+
+/// Under a column title: hours this week for the host, and whether this person can work now.
+fn column_status(ui: &mut egui::Ui, w: &World, t: &OpsTuning, worker: Option<Worker>) {
+    let Some(wk) = worker else {
+        ui.weak("The game picks someone");
+        return;
+    };
+    if wk == Worker::Service {
+        return;
+    }
+    if role_of(w, wk) == Some(sim_ops::workers::Role::Host)
+        && let Some(h) = &w.household.host
+    {
+        ui.weak(format!("{:.1} h worked this week", h.hours_week));
+    }
+    match busy_reason(w, t, wk, w.now(), true) {
+        Some(why) => ui.colored_label(WARN, busy_text(why, t)),
+        None => ui.colored_label(GOOD, "free now"),
+    };
+}
+
+/// Tasks of today that are finished or missed: who did them and how well.
+fn done_today(ui: &mut egui::Ui, w: &World, cols: &[Column]) {
+    let today = w.today();
+    let mut done: Vec<&Task> = w
+        .ops
+        .tasks
+        .values()
+        .filter(|t| !t.is_open() && t.earliest.day() == today)
+        .collect();
+    done.sort_by_key(|t| (t.earliest, t.id));
+    if done.is_empty() {
+        ui.weak("Nothing finished yet today.");
+        return;
+    }
+    egui::Grid::new("done_today")
+        .num_columns(3)
+        .spacing([16.0, 2.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for t in done {
+                ui.label(labels::task(t.kind));
+                ui.label(
+                    t.assigned
+                        .map_or_else(|| "nobody".into(), |wk| name_of(cols, wk)),
+                );
+                match t.status {
+                    TaskStatus::Done { quality, late } => {
+                        let colour = if quality >= 7.0 {
+                            GOOD
+                        } else if quality >= 5.0 {
+                            WARN
+                        } else {
+                            BAD
+                        };
+                        let late = if late { ", late" } else { "" };
+                        ui.colored_label(colour, format!("quality {quality:.1}/10{late}"));
+                    }
+                    _ => {
+                        ui.colored_label(BAD, "missed");
+                    }
+                }
+                ui.end_row();
+            }
+        });
+}
+
+/// Kinds of task that someone besides the host can do, so a standing choice makes sense.
+const SHARED_KINDS: [TaskKind; 8] = [
+    TaskKind::Breakfast,
+    TaskKind::BreakfastChat,
+    TaskKind::CheckIn,
+    TaskKind::Turnover,
+    TaskKind::MidStayRefresh,
+    TaskKind::Laundry,
+    TaskKind::Shopping,
+    TaskKind::HygieneClean,
+];
+
+/// One row per kind of task: who should get it first from now on.
+fn usual_grid(ui: &mut egui::Ui, w: &World, cols: &[Column], cmds: &mut Vec<PlayerCommand>) {
+    ui.weak(
+        "Your choice gets the task first whenever they are free. If they are away, \
+         the game gives it to someone else so guests are not let down.",
+    );
+    egui::Grid::new("usual_workers")
+        .num_columns(2)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for kind in SHARED_KINDS {
+                let current = w.ops.usual.get(&kind).copied();
+                ui.label(labels::task(kind));
+                let shown = current.map_or_else(|| "Automatic".into(), |wk| name_of(cols, wk));
+                egui::ComboBox::from_id_salt(("usual", labels::task(kind)))
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(current.is_none(), "Automatic")
+                            .clicked()
+                            && current.is_some()
+                        {
+                            cmds.push(PlayerCommand::Ops(OpsCommand::SetUsual {
+                                kind,
+                                worker: None,
+                            }));
+                        }
+                        for c in cols {
+                            let Some(wk) = c.worker else { continue };
+                            if !role_of(w, wk).is_some_and(|r| can_do(r, kind)) {
+                                continue;
+                            }
+                            if ui.selectable_label(current == Some(wk), &c.name).clicked()
+                                && current != Some(wk)
+                            {
+                                cmds.push(PlayerCommand::Ops(OpsCommand::SetUsual {
+                                    kind,
+                                    worker: Some(wk),
+                                }));
+                            }
+                        }
+                    });
+                ui.end_row();
+            }
+        });
 }
 
 const TIERS: [Tier; 3] = [Tier::Basic, Tier::Good, Tier::Premium];

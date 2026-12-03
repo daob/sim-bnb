@@ -108,6 +108,16 @@ pub fn command_label(cmd: &PlayerCommand) -> String {
         },
         PlayerCommand::Ops(o) => match o {
             O::Assign { .. } => "assign task".into(),
+            O::Unassign(_) => "let the game choose".into(),
+            O::SetUsual { kind, worker } => format!(
+                "{} {}",
+                labels::task(*kind).to_lowercase(),
+                if worker.is_some() {
+                    "has a usual person"
+                } else {
+                    "automatic"
+                }
+            ),
             O::SetBreakfastTier(t) => {
                 format!("{} breakfast", labels::tier(*t).to_lowercase())
             }
@@ -160,6 +170,7 @@ pub fn reason_text(key: &str) -> String {
         "not_implemented" => "not available yet".into(),
         "worker_cannot_do_task" => "that person cannot do this task".into(),
         "unknown_task" => "the task is gone".into(),
+        "host_only_task" => "only you can do this task".into(),
         "day_in_past" => "that day has passed".into(),
         "already_planned" => "already planned".into(),
         "trip_needs_resident" => "guests stay then: someone must be home".into(),

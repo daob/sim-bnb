@@ -98,8 +98,9 @@ fn has_trait(world: &World, worker: Worker, t: MemberTrait) -> bool {
     }
 }
 
-/// Workers who may do `kind`, best first: paid staff, the teen (on a deal), the host, the
-/// partner. A partner with the Cook trait goes before the host on breakfast.
+/// Workers who may do `kind`, best first: the player's usual choice for this kind, then
+/// paid staff, the teen (on a deal), the host, the partner. A partner with the Cook trait
+/// goes before the host on breakfast.
 pub fn candidates(world: &World, kind: TaskKind) -> Vec<Worker> {
     let mut out: Vec<Worker> = world
         .ops
@@ -121,6 +122,12 @@ pub fn candidates(world: &World, kind: TaskKind) -> Vec<Worker> {
         out.extend(host);
         out.extend(partner);
     }
+    if let Some(&u) = world.ops.usual.get(&kind)
+        && role_of(world, u).is_some_and(|r| can_do(r, kind))
+    {
+        out.retain(|&w| w != u);
+        out.insert(0, u);
+    }
     out
 }
 
@@ -128,26 +135,55 @@ fn within(hours: (u32, u32), hour: u32) -> bool {
     hour >= hours.0 && hour < hours.1
 }
 
-/// True if `worker` can work at `now`. `pinned` means the player asked them directly (a
-/// partner between 40 and 70 harmony helps only when asked).
-pub fn available(world: &World, t: &OpsTuning, worker: Worker, now: Tick, pinned: bool) -> bool {
+/// Why a worker cannot pick up work right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Busy {
+    /// Outside working hours (asleep or off for the evening).
+    OffHours,
+    /// The host's day off, burnout, or weekly hours limit.
+    HostOff,
+    /// The partner is at their job.
+    AtJob,
+    /// Harmony is too low: the partner refuses, or helps only when asked directly.
+    Unwilling,
+    /// The teen has no paid deal, or skips today.
+    NoDeal,
+    /// The teen is at school.
+    AtSchool,
+    /// A helper did not show up today.
+    NoShow,
+    /// Not a person who can do tasks (a child, or someone who left).
+    Unknown,
+}
+
+/// `None` if `worker` can work at `now`, otherwise the reason they cannot. `pinned` means
+/// the player asked them directly (a partner between 40 and 70 harmony helps only when
+/// asked).
+pub fn busy_reason(
+    world: &World,
+    t: &OpsTuning,
+    worker: Worker,
+    now: Tick,
+    pinned: bool,
+) -> Option<Busy> {
     let hour = now.hour();
     let day = now.day();
     let weekday = world.clock.date_of(day).weekday();
     let weekend = matches!(weekday, Weekday::Sat | Weekday::Sun);
     let Some(role) = role_of(world, worker) else {
-        return false;
+        return Some(Busy::Unknown);
     };
     let hh = &world.household;
+    let check = |ok: bool, why: Busy| if ok { None } else { Some(why) };
     match role {
-        Role::Host => {
-            within(t.work_hours, hour)
-                && !hh.host_off_on(day)
+        Role::Host => check(within(t.work_hours, hour), Busy::OffHours).or(check(
+            !hh.host_off_on(day)
                 && hh.host.as_ref().is_some_and(|h| {
                     hh.host_hours_free_week
                         .is_none_or(|limit| h.hours_week < limit)
-                })
-        }
+                }),
+            Busy::HostOff,
+        )),
         Role::Partner => {
             let harmony = match worker {
                 Worker::Member(id) => hh.member(id).map_or(0.0, |m| m.harmony),
@@ -157,30 +193,45 @@ pub fn available(world: &World, t: &OpsTuning, worker: Worker, now: Tick, pinned
             let job_day = !weekend
                 && (hh.opening != Some(OpeningChoice::PartnerPartTime)
                     || (weekday.index() as u32) < t.partner_part_time_days);
-            within(t.work_hours, hour)
-                && harmony >= refuse
-                && (pinned || harmony >= volunteer)
-                && !(job_day && within(t.partner_job_hours, hour))
+            check(within(t.work_hours, hour), Busy::OffHours)
+                .or(check(
+                    harmony >= refuse && (pinned || harmony >= volunteer),
+                    Busy::Unwilling,
+                ))
+                .or(check(
+                    !(job_day && within(t.partner_job_hours, hour)),
+                    Busy::AtJob,
+                ))
         }
-        Role::Teen => {
-            within(t.work_hours, hour)
-                && hh.teen_deal_cents.is_some()
-                && !world.ops.teen_absent
-                && (weekend || !within(t.teen_school_hours, hour))
-        }
+        Role::Teen => check(within(t.work_hours, hour), Busy::OffHours)
+            .or(check(
+                hh.teen_deal_cents.is_some() && !world.ops.teen_absent,
+                Busy::NoDeal,
+            ))
+            .or(check(
+                weekend || !within(t.teen_school_hours, hour),
+                Busy::AtSchool,
+            )),
         Role::Cleaner | Role::Innsitter => {
             let id = match worker {
                 Worker::Staff(id) => id,
-                _ => return false,
+                _ => return Some(Busy::Unknown),
             };
             let hours = if role == Role::Innsitter {
                 t.work_hours
             } else {
                 t.staff_hours
             };
-            !world.ops.absent.contains(&id) && within(hours, hour)
+            check(!world.ops.absent.contains(&id), Busy::NoShow)
+                .or(check(within(hours, hour), Busy::OffHours))
         }
     }
+}
+
+/// True if `worker` can work at `now`. `pinned` means the player asked them directly (a
+/// partner between 40 and 70 harmony helps only when asked).
+pub fn available(world: &World, t: &OpsTuning, worker: Worker, now: Tick, pinned: bool) -> bool {
+    busy_reason(world, t, worker, now, pinned).is_none()
 }
 
 /// Skill level 1–5 of `worker` for `kind`.

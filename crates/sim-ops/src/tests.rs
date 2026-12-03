@@ -869,3 +869,108 @@ fn acceptance_two_full_rooms_in_summer() {
         assert!((40.0..=50.0).contains(h), "{mixed:?}");
     }
 }
+
+fn usual(w: &mut World, tuning: &Tuning, kind: TaskKind, worker: Option<Worker>) -> CommandOutcome {
+    let mut ev = Vec::new();
+    let mut ctx = Ctx::new(tuning, w.now(), &mut ev);
+    let cmd = PlayerCommand::Ops(OpsCommand::SetUsual { kind, worker });
+    OpsSystem.handle_command(w, &cmd, &mut ctx)
+}
+
+#[test]
+fn usual_worker_gets_the_task_every_day() {
+    let tuning = keep_all();
+    let mut w = world(&tuning);
+    let attic = room(&w, "attic");
+    book(&mut w, attic, Day(0), 4, 2);
+    let partner = member(&w, MemberRole::Partner);
+    let teen = member(&w, MemberRole::Teen);
+    assert_eq!(
+        usual(&mut w, &tuning, TaskKind::BreakfastChat, Some(teen)),
+        CommandOutcome::Rejected("worker_cannot_do_task".into())
+    );
+    assert_eq!(
+        usual(&mut w, &tuning, TaskKind::BreakfastChat, Some(partner)),
+        CommandOutcome::Applied
+    );
+    run_days(&mut w, &tuning, 4);
+    let chats: Vec<_> = w
+        .ops
+        .tasks
+        .values()
+        .filter(|k| k.kind == TaskKind::BreakfastChat)
+        .collect();
+    assert!(chats.len() >= 2, "{}", chats.len());
+    // Mon 5 July 2027: the partner works 9–17, but chat is 7:30–10, so they make it.
+    assert!(
+        chats
+            .iter()
+            .all(|k| k.assigned == Some(partner) && !k.pinned)
+    );
+    assert_eq!(
+        usual(&mut w, &tuning, TaskKind::BreakfastChat, None),
+        CommandOutcome::Applied
+    );
+    assert!(w.ops.usual.is_empty());
+}
+
+#[test]
+fn busy_usual_worker_does_not_block_the_task() {
+    let tuning = keep_all();
+    let mut w = world(&tuning);
+    let attic = room(&w, "attic");
+    book(&mut w, attic, Day(0), 1, 2);
+    let teen = member(&w, MemberRole::Teen);
+    // No paid deal: the teen never works, so the host turns the room over instead.
+    usual(&mut w, &tuning, TaskKind::Turnover, Some(teen));
+    run_days(&mut w, &tuning, 2);
+    let turnover = w
+        .ops
+        .tasks
+        .values()
+        .find(|k| k.kind == TaskKind::Turnover)
+        .unwrap();
+    assert!(matches!(turnover.status, TaskStatus::Done { .. }));
+    assert_eq!(turnover.assigned, Some(member(&w, MemberRole::Host)));
+    assert_eq!(
+        busy_reason(&w, &tuning.ops, teen, w.now(), true),
+        Some(Busy::OffHours)
+    );
+    assert_eq!(
+        busy_reason(&w, &tuning.ops, teen, Tick::at(w.today(), 12, 0), true),
+        Some(Busy::NoDeal)
+    );
+}
+
+#[test]
+fn unassign_lets_the_board_choose_again() {
+    let tuning = Tuning::default();
+    let mut w = world(&tuning);
+    let attic = room(&w, "attic");
+    book(&mut w, attic, Day(1), 1, 2);
+    run_days(&mut w, &tuning, 1);
+    let mut ev = Vec::new();
+    let mut ctx = Ctx::new(&tuning, w.now(), &mut ev);
+    crate::plan::day_start(&mut w, &mut ctx);
+    let task = w
+        .ops
+        .tasks
+        .values()
+        .find(|k| k.kind == TaskKind::CheckIn)
+        .unwrap()
+        .id;
+    let partner = member(&w, MemberRole::Partner);
+    let assign = PlayerCommand::Ops(OpsCommand::Assign {
+        task,
+        worker: partner,
+    });
+    OpsSystem.handle_command(&mut w, &assign, &mut ctx);
+    let unassign = PlayerCommand::Ops(OpsCommand::Unassign(task));
+    assert_eq!(
+        OpsSystem.handle_command(&mut w, &unassign, &mut ctx),
+        CommandOutcome::Applied
+    );
+    let k = &w.ops.tasks[&task];
+    assert!(!k.pinned);
+    assert_eq!(k.assigned, None);
+}

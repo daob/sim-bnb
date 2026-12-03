@@ -15,7 +15,8 @@ const SEED: u64 = 1;
 const DAYS: u32 = 365;
 
 /// Expected end state of the golden game.
-const HASH: u64 = 1_898_036_282_507_673_592;
+// Changed by SAV-1: SAVE_VERSION 1 → 2 is part of the hashed world; all game numbers are unchanged.
+const HASH: u64 = 17_834_413_114_642_570_571;
 const NIGHTS_SOLD: u32 = 324;
 const RATING_X100: i64 = 872;
 const CASH_CENTS: i64 = 2_106_466;

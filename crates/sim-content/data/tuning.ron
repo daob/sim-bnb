@@ -7,8 +7,8 @@
   demand: (
     // GDD 1.1. Requests for a room night are lost when any night of the stay is taken
     // (a loss system), so 1.1 filled about 45% of peak nights even at a good rating. The
-    // GDD's own occupancy targets need about 1.75 (see the BAL-1 PR: year one in range, mature still short).
-    base_rate: 1.75,
+    // GDD's own occupancy targets need about 1.7 (see the BAL-1 PR: year one in range, mature still short).
+    base_rate: 1.7,
   ),
   ops: (
     // Task quality 0–10 by skill level: not a GDD number (OPS-1 chose 7.0 + 0.6 per level).

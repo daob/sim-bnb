@@ -15,11 +15,11 @@ const SEED: u64 = 1;
 const DAYS: u32 = 365;
 
 /// Expected end state of the golden game.
-const HASH: u64 = 7_123_433_730_704_064_253;
-const NIGHTS_SOLD: u32 = 301;
-const RATING_X100: i64 = 853;
-const CASH_CENTS: i64 = 1_977_310;
-const HOST_HOURS: i64 = 1015;
+const HASH: u64 = 1_898_036_282_507_673_592;
+const NIGHTS_SOLD: u32 = 324;
+const RATING_X100: i64 = 872;
+const CASH_CENTS: i64 = 2_106_466;
+const HOST_HOURS: i64 = 1023;
 
 #[test]
 fn golden_balanced_seed_one_year() {

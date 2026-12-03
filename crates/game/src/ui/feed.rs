@@ -1,8 +1,10 @@
 //! Event feed: the most recent simulation events as short lines, newest first. Routine
-//! events (daily weather, task bookkeeping, message minutes) are left out.
+//! events (daily weather, task bookkeeping, message minutes) are left out. Lines marked
+//! with "?" open an explanation (see [`super::explain`]) when clicked.
 
 use super::bookings::{room_name, short_date};
 use super::common::{BAD, GOOD, WARN};
+use super::explain::{Explanation, explain};
 use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui::{self, Color32};
@@ -45,7 +47,9 @@ impl Tone {
 /// Draw the feed.
 pub fn show(ui: &mut egui::Ui, game: &GameState) {
     let w = game.engine.world();
+    let tuning = game.engine.tuning();
     ui.heading("What happened");
+    ui.weak("Click a line marked ? to see why it happened.");
     egui::ScrollArea::vertical().show(ui, |ui| {
         let lines = game
             .engine
@@ -53,21 +57,63 @@ pub fn show(ui: &mut egui::Ui, game: &GameState) {
             .collect::<Vec<_>>()
             .into_iter()
             .rev()
-            .filter_map(|e| line(w, &e.kind).map(|l| (e.at, l)))
+            .filter_map(|e| line(w, &e.kind).map(|l| (e, l)))
             .take(80);
         let mut last_day = None;
-        for (at, (text, tone)) in lines {
+        for (e, (text, tone)) in lines {
+            let at = e.at;
             if last_day != Some(at.day()) {
                 last_day = Some(at.day());
                 ui.add_space(4.0);
                 ui.weak(short_date(w, at.day()));
             }
+            let why = explain(w, tuning, &e.kind);
+            // Same event at the same tick → same id, so a line stays open as the feed grows.
+            let id = ui.id().with(("feed_why", at.0, format!("{:?}", e.kind)));
+            let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
             ui.horizontal_wrapped(|ui| {
                 ui.weak(format!("{:02}:{:02}", at.hour(), at.minute()));
-                ui.colored_label(tone.color(ui), text);
+                let color = tone.color(ui);
+                if why.is_some() {
+                    let marker = if open { "▾" } else { "?" };
+                    let label = egui::RichText::new(format!("{text} {marker}")).color(color);
+                    let r = ui
+                        .add(egui::Label::new(label).sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(if open { "Hide" } else { "Why did this happen?" });
+                    if r.clicked() {
+                        open = !open;
+                        ui.data_mut(|d| d.insert_temp(id, open));
+                    }
+                } else {
+                    ui.colored_label(color, text);
+                }
             });
+            if let (true, Some(x)) = (open, &why) {
+                explanation(ui, x);
+            }
         }
     });
+}
+
+/// The opened explanation under a feed line.
+fn explanation(ui: &mut egui::Ui, x: &Explanation) {
+    egui::Frame::group(ui.style())
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            let row = |ui: &mut egui::Ui, head: &str, body: &str| {
+                if body.is_empty() {
+                    return;
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(head);
+                    ui.label(body);
+                });
+            };
+            row(ui, "Why:", &x.why);
+            row(ui, "Effect:", &x.effect);
+            row(ui, "What you can do:", &x.fix);
+        });
 }
 
 fn guest(w: &World, b: BookingId) -> String {
@@ -199,7 +245,13 @@ pub fn line(w: &World, kind: &SimEventKind) -> Option<(String, Tone)> {
         SimEventKind::Ops(o) => match o {
             O::TaskCreated(_) | O::TaskDone { .. } | O::CheckedIn(_) => return None,
             O::TaskOverdue(t) => (format!("Overdue: {}", task_name(w, *t)), Warn),
-            O::Mistake(t) => (format!("Mistake during {}", task_name(w, *t)), Warn),
+            O::Mistake { task, worker, .. } => {
+                let who = match sim_ops::workers::role_of(w, *worker) {
+                    Some(sim_ops::workers::Role::Host) => " (you)".to_string(),
+                    _ => String::new(),
+                };
+                (format!("Mistake during {}{who}", task_name(w, *task)), Warn)
+            }
             O::StockOut(k) => (format!("Out of {}", labels::key(k).to_lowercase()), Bad),
             O::NoShowStaff(s) => {
                 let name = w

@@ -13,7 +13,6 @@ use super::common::{BAD, GOOD, WARN};
 use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
-use narrator::Source;
 use sim_core::domain::guests::{
     Booking, BookingStatus, DemandCommand, DemandTuning, Guest, GuestMessage, ReplyStyle,
 };
@@ -270,9 +269,6 @@ fn message(
         match &narrated {
             Some((_, n)) => {
                 ui.label(egui::RichText::new(format!("“{}”", n.text.body)).italics());
-                if let Source::Model(_) = n.source {
-                    ui.weak("Written by the AI narrator.");
-                }
             }
             None => {
                 ui.weak("(the message is still loading)");

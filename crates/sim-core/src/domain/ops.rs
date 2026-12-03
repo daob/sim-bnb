@@ -271,8 +271,16 @@ pub enum OpsEvent {
     },
     /// Task passed its deadline.
     TaskOverdue(TaskId),
-    /// A worker made a mistake.
-    Mistake(TaskId),
+    /// A worker made a mistake on a finished task, costing it quality.
+    Mistake {
+        /// Task.
+        task: TaskId,
+        /// Who did the task.
+        worker: Worker,
+        /// The host's energy when the host did it (`None` for anyone else). Low energy
+        /// raises the mistake chance.
+        energy: Option<f64>,
+    },
     /// Ran out of something.
     StockOut(String),
     /// A helper did not show up.

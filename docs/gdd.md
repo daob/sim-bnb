@@ -21,7 +21,7 @@ SimBnB is a cosy-but-honest management sim: you turn spare rooms in your Diemen 
 - **Realism within reason.** Use real rule values and real cost scales. Compress time and admin where realism stops being fun. A rule that exists is modelled; a rule that only adds forms is abstracted into one click.
 - **Every trade-off is visible.** Before the player commits, the UI shows the expected effect on money, time, family and risk.
 - **No dead ends without warning.** Fail states are telegraphed for at least two in-game weeks.
-- **Short sessions, long arcs.** A game day takes about 2–3 minutes at normal speed; a season about 3 hours; a full game year about 10–12 hours.
+- **Short sessions, long arcs.** A game day takes about a minute at normal speed; quiet stretches skip by in seconds, so a full game year takes about 3–5 hours.
 
 ## Setting: the Diemen house
 
@@ -72,13 +72,15 @@ The game runs on a fixed 10-minute tick (144 ticks per game day) on a real 2027 
 | Unit | Length | What happens |
 | --- | --- | --- |
 | Tick | 10 game minutes | Tasks progress, guests move, needs decay, incidents roll |
-| Day | 144 ticks, about 2.4 real minutes at 1× | Five phases: Breakfast 06–10, Turnover 10–15, Arrivals 15–20, Evening 20–23, Night 23–06 |
+| Day | 144 ticks, 1 real minute at 1× | Five phases: Breakfast 06–10, Turnover 10–15, Arrivals 15–20, Evening 20–23, Night 23–06 |
 | Week | 7 days | Sunday-evening planning screen; neighbour and family check-in |
 | Month | Calendar month | Bills, partner salary, household costs, platform payouts |
 | Quarter | 3 months | Tourist tax return; VAT return if not on KOR |
 | Year | 365 days | Income tax, permit and insurance renewals, yearly report card |
 
-Speeds are pause, 1×, 2× and 4×. The game auto-pauses on any decision card. A **"skip to next event"** button jumps over empty days (no guests, no tasks), so a quiet February costs a minute, not twenty. This keeps a full calendar year honest without making it slow.
+Speeds are pause, 1× (a day per minute), 2× (30 s) and 4× (15 s). The game auto-pauses on any decision card, and on a new booking request unless the player turns that off. A **skip** button (⏩) runs about two days per second until something needs the player: a decision card, a booking request, or a task running late. A quiet February then costs seconds. This keeps a full calendar year honest without making it slow.
+
+**Pacing: rules, not clicks.** The player acts at three time scales: bookings arrive days apart, guest messages need an answer within 12–24 game hours, and tasks finish within a game hour. One clock speed cannot suit all three, so, as with zoning in SimCity, the fast things are standing rules the player sets once: who usually does each kind of task, which booking requests are accepted automatically (instant book), and how guest messages are answered (reply policy). Single tasks, requests and messages can still be handled by hand as an override. Only real decisions stop the clock.
 
 **The core loop**
 
@@ -627,7 +629,7 @@ The middle column is the lesson of year one: 33 extra nights earn less than stay
 | Rule-breaker strategy | More money in most years, but Life score at least 10 points lower on average; permit lost in about 25% of three-year runs |
 | Bankruptcy, balanced play / reckless upgrades in year one | Under 2% / about 30% of runs |
 | Notable events per game month | 5–7 |
-| Real time per game year at normal speed with skips | 8–12 hours |
+| Real time per game year at normal speed with skips | 3–5 hours |
 
 **How to tune.** The simulation is deterministic Rust, so it can run headless with no graphics and no model. The plan is to run 1,000 seeds for each of five scripted strategies (Balanced, Greedy, Cosy, Rule-breaker, Lazy) and export yearly results to CSV. A strategy that beats all others on Life score in most seeds means the balance is broken. Every tunable number in this document lives in one data file, so a tuning pass changes data, not code.
 

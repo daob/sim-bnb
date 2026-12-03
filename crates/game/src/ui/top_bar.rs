@@ -24,20 +24,30 @@ pub fn show(ui: &mut egui::Ui, game: &mut GameState) {
             now.minute()
         ));
         ui.separator();
-        for (label, s) in [
-            ("⏸", Speed::Paused),
-            ("1×", Speed::X1),
-            ("2×", Speed::X2),
-            ("4×", Speed::X4),
-            ("⏩", Speed::Fast),
+        for (label, s, tip) in [
+            ("⏸", Speed::Paused, "Pause"),
+            ("1×", Speed::X1, "A game day per minute"),
+            ("2×", Speed::X2, "A game day per 30 seconds"),
+            ("4×", Speed::X4, "A game day per 15 seconds"),
+            (
+                "⏩",
+                Speed::Fast,
+                "Skip ahead (two days per second) until something needs you: a decision, \
+                 a booking request, or a task running late",
+            ),
         ] {
-            if ui.selectable_label(game.speed == s, label).clicked() {
+            if ui
+                .selectable_label(game.speed == s, label)
+                .on_hover_text(tip)
+                .clicked()
+            {
                 game.speed = s;
             }
         }
         ui.checkbox(&mut game.pause_on_request, "Pause on requests")
             .on_hover_text(
-                "Pause when a guest asks for a room. Requests expire after 24 game hours.",
+                "Pause when a guest asks for a room. Requests expire after 24 game hours \
+                 (a minute at 1×). Skipping ahead always stops for requests.",
             );
         ui.separator();
         ui.label(format!("Cash {cash}"));

@@ -3,12 +3,20 @@
 use bevy::prelude::*;
 use narrator::Narrator;
 use narrator_webllm::{GpuShare, WebLlmBackend};
+use sim_core::domain::ops::OpsEvent;
 use sim_core::ids::RequestId;
 use sim_core::time::TICKS_PER_DAY;
-use sim_core::{CommandOutcome, NewGameConfig, PlayerCommand, World};
+use sim_core::{CommandOutcome, NewGameConfig, PlayerCommand, SimEventKind, World};
 use sim_engine::Engine;
 
-/// Game speed. 1× is one tick per real second (a game day in 2.4 minutes, GDD).
+/// Real seconds per game day at 1×. Faster speeds divide it (GDD "Time model").
+pub const SECS_PER_DAY_1X: f32 = 60.0;
+
+/// Game days per real second when skipping ahead.
+pub const SKIP_DAYS_PER_SEC: f32 = 2.0;
+
+/// Game speed. 1× is a game day per real minute; 2× and 4× divide that. Skip runs about
+/// two days per second until something needs the player (GDD "Time model").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speed {
     /// Paused.
@@ -19,19 +27,21 @@ pub enum Speed {
     X2,
     /// 4×.
     X4,
-    /// Developer fast-forward: one day per second.
+    /// Skip ahead until something needs the player: a decision card, a booking request,
+    /// or a task running late.
     Fast,
 }
 
 impl Speed {
     /// Ticks per real second.
     pub fn ticks_per_sec(self) -> f32 {
+        let day = TICKS_PER_DAY as f32;
         match self {
             Speed::Paused => 0.0,
-            Speed::X1 => 1.0,
-            Speed::X2 => 2.0,
-            Speed::X4 => 4.0,
-            Speed::Fast => TICKS_PER_DAY as f32,
+            Speed::X1 => day / SECS_PER_DAY_1X,
+            Speed::X2 => 2.0 * day / SECS_PER_DAY_1X,
+            Speed::X4 => 4.0 * day / SECS_PER_DAY_1X,
+            Speed::Fast => SKIP_DAYS_PER_SEC * day,
         }
     }
 }
@@ -50,7 +60,7 @@ pub struct GameState {
     /// Fractional ticks carried between frames.
     pub carry: f32,
     /// Pause when a new booking request arrives (on by default). A request expires after
-    /// 24 game hours, which is half a minute at 4× and a second at fast-forward.
+    /// 24 game hours, which is a minute at 1× and 15 seconds at 4×. Skip always stops.
     pub pause_on_request: bool,
     /// Set when a new request arrived since the UI last looked; the UI clears it.
     pub new_request: bool,
@@ -89,6 +99,12 @@ pub fn note_new_requests(w: &World, known: &mut Vec<RequestId>) -> bool {
     new
 }
 
+/// True if skipping should stop for `kind`: a task is running late. (Decision cards and
+/// requests are checked separately, because they stop every speed.)
+pub fn stops_skip(kind: &SimEventKind) -> bool {
+    matches!(kind, SimEventKind::Ops(OpsEvent::TaskOverdue(_)))
+}
+
 /// Bevy system: advance the engine and pump the narrator.
 pub fn advance(time: Res<Time>, mut game: ResMut<GameState>) {
     let game = &mut *game;
@@ -101,14 +117,18 @@ pub fn advance(time: Res<Time>, mut game: ResMut<GameState>) {
     game.carry -= n as f32;
     // Cap work per frame to keep the frame rate up.
     for _ in 0..n.min(TICKS_PER_DAY as u64) {
-        game.engine.step();
+        let events = game.engine.step();
+        let skipping = game.speed == Speed::Fast;
+        let mut stop = !game.engine.world().events.pending.is_empty();
         if note_new_requests(game.engine.world(), &mut game.known_requests) {
             game.new_request = true;
-            if game.pause_on_request {
-                game.speed = Speed::Paused;
-                game.carry = 0.0;
-                break;
-            }
+            stop |= game.pause_on_request || skipping;
+        }
+        stop |= skipping && events.iter().any(|e| stops_skip(&e.kind));
+        if stop {
+            game.speed = Speed::Paused;
+            game.carry = 0.0;
+            break;
         }
     }
     for req in game.engine.drain_narration() {
@@ -139,6 +159,27 @@ mod tests {
             wtp: Cents::euros(100),
             expires: Tick(144),
         }
+    }
+
+    #[test]
+    fn speeds_take_a_minute_per_day_at_1x() {
+        let secs_per_day = |s: Speed| TICKS_PER_DAY as f32 / s.ticks_per_sec();
+        assert!((secs_per_day(Speed::X1) - 60.0).abs() < 1e-3);
+        assert!((secs_per_day(Speed::X2) - 30.0).abs() < 1e-3);
+        assert!((secs_per_day(Speed::X4) - 15.0).abs() < 1e-3);
+        assert!((secs_per_day(Speed::Fast) - 0.5).abs() < 1e-3);
+        assert_eq!(Speed::Paused.ticks_per_sec(), 0.0);
+    }
+
+    #[test]
+    fn skip_stops_for_late_tasks_only() {
+        use sim_core::ids::TaskId;
+        assert!(stops_skip(&SimEventKind::Ops(OpsEvent::TaskOverdue(
+            TaskId(1)
+        ))));
+        assert!(!stops_skip(&SimEventKind::Ops(OpsEvent::TaskCreated(
+            TaskId(1)
+        ))));
     }
 
     #[test]

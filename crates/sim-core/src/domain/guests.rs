@@ -820,6 +820,10 @@ pub struct DemandTuning {
     pub ticket_tip_delta: f64,
     /// Incident when an unwarned guest misses out (−0.5).
     pub missed_attraction_delta: f64,
+    /// Delight when the host knew the wishlist before arrival and gave a local tip for it
+    /// (GDD "Why they come": a wish fulfilled with the host's help is a delight; delights
+    /// are +0.3–1). The tip also counts toward the Location factor. 0.3.
+    pub local_tip_delta: f64,
     /// Peak ticket season, (month, day) first and last day inclusive (Keukenhof season,
     /// summer, Christmas holidays). Windows may wrap over the new year.
     pub ticket_peak_windows: Vec<((u32, u32), (u32, u32))>,
@@ -983,6 +987,7 @@ impl Default for DemandTuning {
             ticket_miss: [0.05, 0.25, 0.50, 0.15],
             ticket_tip_delta: 0.2,
             missed_attraction_delta: -0.5,
+            local_tip_delta: 0.3,
             ticket_peak_windows: vec![((3, 15), (5, 15)), ((7, 1), (8, 31)), ((12, 20), (1, 6))],
             repeat_min_score: 9.0,
             repeat_chance: 0.15,

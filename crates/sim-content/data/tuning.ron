@@ -1,5 +1,59 @@
 // Tuning overrides on top of the GDD defaults in sim-core (`Tuning::default()`).
-// Leave a section out to keep its defaults. Example:
-// (demand: (base_rate: 1.2, ...)) needs every field of that section; prefer editing
-// defaults in code until the balance pass (ticket BAL-1) moves numbers here.
-()
+// Every section and every field is optional: a field left out keeps its default.
+// The Rust defaults stay at the GDD values; this file holds the balance pass (BAL-1).
+// Each override says why. Run the report to check them:
+//   cargo run --release -p sim-runner --bin simbnb-headless -- --seeds 1..=100 --report
+(
+  demand: (
+    // GDD 1.1. Requests for a room night are lost when any night of the stay is taken
+    // (a loss system), so 1.1 filled about 45% of peak nights even at a good rating. The
+    // GDD's own occupancy targets need about 1.7 (see the BAL-1 PR: year one in range, mature still short).
+    base_rate: 1.7,
+  ),
+  ops: (
+    // Task quality 0–10 by skill level: not a GDD number (OPS-1 chose 7.0 + 0.6 per level).
+    // At 7.6 for the default level-2 host, no stay could score near the GDD's 8.6–9.2
+    // rating for good play. 8.5 + 0.5 per level gives 9.0 at level 2.
+    quality_skill: (8.5, 0.5),
+    // Breakfast quality by menu tier; not GDD numbers. ±1 put a basic breakfast below every
+    // other factor; ±0.5 keeps the tiers apart without sinking careless play under 7.
+    breakfast_tier_bonus: (-0.5, 0.0, 0.5),
+    // Task times ×1.33. The GDD table gives about 11 h/week for one room at 46% occupancy
+    // and about 44 h/week for two full rooms (OPS-1), against the GDD's own targets of
+    // about 15 and 55–60. One factor of about 1.33 reconciles both.
+    breakfast_base_min: 60,
+    breakfast_per_guest_min: 20,
+    check_in_min: 25,
+    turnover_min: 120,
+    turnover_en_suite_min: 25,
+    laundry_min: 25,
+    refresh_min: 25,
+    shopping_min: 80,
+    messages_per_booking_min: 15,
+    messages_per_day_min: 25,
+  ),
+  household: (
+    // Not a GDD number (the GDD has no nightly relief: stress falls only with days off,
+    // family time and hobbies). At 1.0 a night stress never built up, so no host burned out.
+    // At 0.15 a host who never rests burns out within the year, one who takes days off or
+    // family time does not.
+    stress_relief_per_night: 0.15,
+  ),
+  house: (
+    // Not GDD numbers. At 0.5 + 1.0 × untidiness a night a room lost about 1 point a night,
+    // so Cleanliness averaged under 7 even right after a good turnover.
+    cleanliness_decay_base: 0.25,
+    cleanliness_decay_untidy: 0.5,
+  ),
+  stay: (
+    // Comfort by bed tier (basic, good, premium); not GDD numbers. Spreads the tiers so the
+    // furnishing choice shows in the rating.
+    comfort_bed: (7.5, 8.5, 9.4),
+    // Not GDD numbers: the default family's early-rising child and a second guest party cost
+    // Quiet on every night (−1.3 and up to −2.5), which no play could avoid.
+    quiet_early_riser_noise: 0.5,
+    quiet_other_guest_noise: 1.5,
+    // Not a GDD number. Amenities with a shared bathroom and nothing extra (7.0).
+    amen_base: 8.0,
+  ),
+)

@@ -5,7 +5,7 @@
 use sim_core::Account;
 use sim_core::domain::calendar::Season;
 use sim_core::domain::events::Deck;
-use sim_core::domain::guests::{Archetype, CancellationPolicy, Channel};
+use sim_core::domain::guests::{Archetype, Attraction, CancellationPolicy, Channel, MessageTopic};
 use sim_core::domain::house::{FurnishItem, HouseSystem, RoomRole, Tier, Upgrade};
 use sim_core::domain::household::{FamilyTime, MemberRole, MemberTrait, Need, Skill};
 use sim_core::domain::ops::{HelpKind, TaskKind};
@@ -136,6 +136,31 @@ pub fn archetype(a: Archetype) -> &'static str {
         Archetype::Cyclist => "cyclist",
         Archetype::Budget => "budget",
         Archetype::LongStay => "long stay",
+    }
+}
+
+/// Attraction on a guest's wishlist.
+pub fn attraction(a: Attraction) -> &'static str {
+    match a {
+        Attraction::CentreCanals => "the centre and canals",
+        Attraction::Rijksmuseum => "the Rijksmuseum",
+        Attraction::VanGogh => "the Van Gogh Museum",
+        Attraction::AnneFrank => "the Anne Frank House",
+        Attraction::Keukenhof => "Keukenhof",
+        Attraction::ZaanseSchans => "Zaanse Schans",
+        Attraction::ConcertVenues => "a concert (ArenA, Ziggo Dome)",
+        Attraction::DiemerparkMuiden => "Diemerpark and Muiden",
+    }
+}
+
+/// What a guest's pre-arrival message is about.
+pub fn message_topic(t: MessageTopic) -> &'static str {
+    match t {
+        MessageTopic::Parking => "parking",
+        MessageTopic::LateArrival => "arriving late",
+        MessageTopic::Diet => "diet or allergy",
+        MessageTopic::Plans => "plans for the trip",
+        MessageTopic::SmallTalk => "small talk",
     }
 }
 

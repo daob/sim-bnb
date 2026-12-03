@@ -171,6 +171,13 @@ pub fn reason_text(key: &str) -> String {
         "no_candidates" => "nobody is available to hire".into(),
         "chat_too_long" => "too many minutes".into(),
         "invalid_hours" => "start and end must differ".into(),
+        "saved_replies_locked" => "saved replies unlock after 20 finished stays".into(),
+        "no_message" => "no unanswered message".into(),
+        "booking_not_live" | "booking_not_upcoming" => "the booking is over or cancelled".into(),
+        "unknown_booking" => "the booking is gone".into(),
+        "already_warned" => "you already sent the tip".into(),
+        "wishlist_unknown" => "you do not know their plans yet".into(),
+        "no_ticketed_attraction" => "nothing on their list needs tickets ahead".into(),
         other => other.replace('_', " "),
     }
 }

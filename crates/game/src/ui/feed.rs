@@ -122,7 +122,10 @@ pub fn line(w: &World, kind: &SimEventKind) -> Option<(String, Tone)> {
             D::NoShow(b) => (format!("{} did not show up", guest(w, *b)), Bad),
             D::ArrivalDue(b) => (format!("{} arrives today", guest(w, *b)), Plain),
             D::DepartureDue(_) | D::HostMessageWork { .. } => return None,
-            D::MessageReceived(b) => (format!("Message from {}", guest(w, *b)), Plain),
+            D::MessageReceived(b) => (
+                format!("Message from {} (Messages tab)", guest(w, *b)),
+                Plain,
+            ),
             D::DoubleBooking { booking } => {
                 (format!("Double booking for {}!", guest(w, *booking)), Bad)
             }

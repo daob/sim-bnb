@@ -16,6 +16,7 @@ mod family;
 mod feed;
 mod house;
 mod labels;
+mod messages;
 mod money;
 mod new_game;
 mod permits;
@@ -39,6 +40,8 @@ enum Tab {
     /// Booking requests and upcoming stays.
     #[default]
     Inbox,
+    /// Guests' pre-arrival messages and replies.
+    Messages,
     /// Task board and help.
     Tasks,
     /// Reviews and rating.
@@ -127,6 +130,7 @@ pub fn draw(
         ui.horizontal(|ui| {
             for (label, tab) in [
                 ("Inbox", Tab::Inbox),
+                ("Messages", Tab::Messages),
                 ("Tasks", Tab::Tasks),
                 ("Reviews", Tab::Reviews),
                 ("Family", Tab::Family),
@@ -153,6 +157,7 @@ pub fn draw(
             .auto_shrink([false, false])
             .show(ui, |ui| match state.tab {
                 Tab::Inbox => bookings::show(ui, &game, &mut state.bookings, &mut cmds),
+                Tab::Messages => messages::show(ui, &game, &mut cmds, &mut seen),
                 Tab::Tasks => tasks::show(ui, &game, &mut state.tasks, &mut cmds),
                 Tab::Reviews => reviews::show(ui, &game, &mut cmds, &mut seen),
                 Tab::Family => family::show(ui, &game, &mut state.family, &mut cmds),
@@ -179,11 +184,12 @@ pub fn draw(
     Ok(())
 }
 
-/// Count shown on a tab: open requests, late tasks, reviews not seen yet.
+/// Count shown on a tab: open requests, unanswered messages, late tasks, reviews not seen yet.
 fn tab_count(game: &GameState, tab: Tab) -> usize {
     let w = game.engine.world();
     match tab {
         Tab::Inbox => w.demand.requests.len(),
+        Tab::Messages => messages::unanswered(w),
         Tab::Tasks => {
             let now = w.now();
             w.ops

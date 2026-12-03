@@ -7,12 +7,12 @@ use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::guests::{
-    BookingRequest, BookingStatus, Channel, DemandCommand, DemandTuning,
+    Booking, BookingRequest, BookingStatus, Channel, DemandCommand, DemandTuning,
 };
 use sim_core::domain::rules::VatRegime;
 use sim_core::ids::RequestId;
 use sim_core::time::TICKS_PER_HOUR;
-use sim_core::{Cents, PlayerCommand, World};
+use sim_core::{Cents, Day, PlayerCommand, World};
 use std::collections::BTreeMap;
 
 /// Counter-offer prices typed per request, in euros.
@@ -78,7 +78,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
                     ui.strong(h);
                 }
                 ui.end_row();
-                for req in &w.demand.requests {
+                for req in requests_by_expiry(w) {
                     request_row(ui, w, t, req, form, cmds);
                     ui.end_row();
                 }
@@ -96,14 +96,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
         .num_columns(6)
         .spacing([12.0, 6.0])
         .show(ui, |ui| {
-            for b in w.demand.bookings.values() {
-                let live = matches!(
-                    b.status,
-                    BookingStatus::Confirmed | BookingStatus::CheckedIn
-                );
-                if !live || b.departure() <= today {
-                    continue;
-                }
+            for b in upcoming_stays(w, today) {
                 if !any {
                     for h in ["Guest", "Room", "Dates", "Party", "Total", "Status"] {
                         ui.strong(h);
@@ -131,6 +124,30 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
     if !any {
         ui.weak("No bookings yet.");
     }
+}
+
+/// Open requests, the one that expires first on top.
+pub fn requests_by_expiry(w: &World) -> Vec<&BookingRequest> {
+    let mut v: Vec<&BookingRequest> = w.demand.requests.iter().collect();
+    v.sort_by_key(|r| (r.expires, r.id));
+    v
+}
+
+/// Confirmed and checked-in stays that have not ended, soonest arrival first.
+pub fn upcoming_stays(w: &World, today: Day) -> Vec<&Booking> {
+    let mut v: Vec<&Booking> = w
+        .demand
+        .bookings
+        .values()
+        .filter(|b| {
+            matches!(
+                b.status,
+                BookingStatus::Confirmed | BookingStatus::CheckedIn
+            ) && b.departure() > today
+        })
+        .collect();
+    v.sort_by_key(|b| (b.arrival, b.departure(), b.id));
+    v
 }
 
 fn request_row(
@@ -224,6 +241,66 @@ pub fn short_date(w: &World, day: sim_core::Day) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim_core::domain::guests::CancellationPolicy;
+    use sim_core::ids::{BookingId, GuestId, RoomId};
+    use sim_core::{NewGameConfig, Tick, Tuning};
+
+    fn booking(id: u32, arrival: u32, nights: u32, status: BookingStatus) -> Booking {
+        Booking {
+            id: BookingId(id),
+            request: RequestId(id),
+            guest: GuestId(id),
+            room: RoomId(1),
+            arrival: Day(arrival),
+            nights,
+            party: 2,
+            channel: Channel::PlatformA,
+            prices: vec![Cents::euros(90); nights as usize],
+            extras: Cents::ZERO,
+            policy: CancellationPolicy::Moderate,
+            status,
+            messages: Vec::new(),
+            ticket_warning: None,
+            review_asked: false,
+        }
+    }
+
+    #[test]
+    fn stays_are_listed_soonest_first() {
+        let mut w = World::new(NewGameConfig::default(), &Tuning::default());
+        // Inserted in id order, which is not date order.
+        for b in [
+            booking(1, 20, 2, BookingStatus::Confirmed),
+            booking(2, 5, 3, BookingStatus::Confirmed),
+            booking(3, 3, 4, BookingStatus::CheckedIn),
+            booking(4, 1, 1, BookingStatus::Confirmed), // ended before day 4
+            booking(5, 9, 2, BookingStatus::Cancelled { late: false }),
+        ] {
+            w.demand.bookings.insert(b.id, b);
+        }
+        let ids: Vec<u32> = upcoming_stays(&w, Day(4)).iter().map(|b| b.id.0).collect();
+        assert_eq!(ids, vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn requests_that_expire_first_come_first() {
+        let mut w = World::new(NewGameConfig::default(), &Tuning::default());
+        for (id, expires) in [(7, 50), (8, 20), (9, 35)] {
+            w.demand.requests.push(BookingRequest {
+                id: RequestId(id),
+                guest: GuestId(id),
+                room: RoomId(1),
+                arrival: Day(10),
+                nights: 2,
+                channel: Channel::PlatformA,
+                prices: vec![Cents::euros(90); 2],
+                wtp: Cents::euros(100),
+                expires: Tick(expires),
+            });
+        }
+        let ids: Vec<u32> = requests_by_expiry(&w).iter().map(|r| r.id.0).collect();
+        assert_eq!(ids, vec![8, 9, 7]);
+    }
 
     #[test]
     fn platform_a_takes_fifteen_percent() {

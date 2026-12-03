@@ -7,7 +7,6 @@ use super::common::{BAD, GOOD, WARN};
 use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui::{self, Color32};
-use narrator::Source;
 use sim_core::domain::events::{CardInstance, CardOption, EventCard, EventsCommand};
 use sim_core::domain::events::{Effect, Risk};
 use sim_core::domain::household::MemberRole;
@@ -211,9 +210,6 @@ fn card_body(
     match narrated {
         Some((id, n)) => {
             ui.label(&n.text.body);
-            if let Source::Model(_) = n.source {
-                ui.weak("Written by the AI narrator.");
-            }
             if !n.seen {
                 seen.push(id);
             }

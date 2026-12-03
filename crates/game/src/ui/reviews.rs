@@ -8,7 +8,6 @@ use super::common::{BAD, GOOD, WARN};
 use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui::{self, Color32};
-use narrator::Source;
 use sim_core::domain::stay::{FactTag, Review, ReviewReplyTone, StayCommand, StayTuning};
 use sim_core::ids::NarrationId;
 use sim_core::{PlayerCommand, World};
@@ -190,9 +189,6 @@ fn review(
                     ui.strong(title);
                 }
                 ui.label(&n.text.body);
-                if let Source::Model(_) = n.source {
-                    ui.weak("Written by the AI narrator.");
-                }
             }
             None => {
                 ui.weak("(no text)");

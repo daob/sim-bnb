@@ -228,12 +228,19 @@ fn progress(world: &mut World, ctx: &mut Ctx, id: TaskId, worker: Worker) {
         Some(Role::Teen) | None => {}
     }
     if finished {
-        complete(world, ctx, id, worker, level, energy.unwrap_or(100.0));
+        complete(world, ctx, id, worker, level, energy);
     }
 }
 
 /// Judge a finished task and apply its effects.
-fn complete(world: &mut World, ctx: &mut Ctx, id: TaskId, worker: Worker, level: u8, energy: f64) {
+fn complete(
+    world: &mut World,
+    ctx: &mut Ctx,
+    id: TaskId,
+    worker: Worker,
+    level: u8,
+    energy: Option<f64>,
+) {
     let tuning = ctx.tuning;
     let t = &tuning.ops;
     let now = ctx.now();
@@ -245,9 +252,14 @@ fn complete(world: &mut World, ctx: &mut Ctx, id: TaskId, worker: Worker, level:
     if late {
         q -= t.late_penalty;
     }
-    if chance(world.rng.stream(StreamId::Ops), mistake_chance(energy, t)) {
+    let p_mistake = mistake_chance(energy.unwrap_or(100.0), t);
+    if chance(world.rng.stream(StreamId::Ops), p_mistake) {
         q -= t.mistake_penalty;
-        ctx.emit(SimEventKind::Ops(OpsEvent::Mistake(id)));
+        ctx.emit(SimEventKind::Ops(OpsEvent::Mistake {
+            task: id,
+            worker,
+            energy,
+        }));
     }
     let q = clamp_finite(q, 0.0, 10.0, 0.0);
     if let Some(k) = world.ops.tasks.get_mut(&id) {

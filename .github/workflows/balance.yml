@@ -49,7 +49,7 @@ jobs:
           printf '\nWall time: %s s for %s seeds × 5 strategies × %s days.\n' \
             "$(( $(date +%s) - start ))" "$SEEDS" "$DAYS" | tee -a balance/report.md
           cat balance/report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: balance-report
           path: balance/

@@ -18,6 +18,7 @@ mod house;
 mod labels;
 mod money;
 mod new_game;
+mod permits;
 mod pricing;
 mod reviews;
 mod saves;
@@ -50,6 +51,8 @@ enum Tab {
     House,
     /// Cash, this month's lines, KOR.
     Money,
+    /// Registration number, permit, compliance items, neighbours.
+    Permits,
 }
 
 /// UI-only state kept between frames (form fields, selected tab). Never saved.
@@ -130,6 +133,7 @@ pub fn draw(
                 ("Prices & calendar", Tab::Pricing),
                 ("House", Tab::House),
                 ("Money", Tab::Money),
+                ("Permits", Tab::Permits),
             ] {
                 let n = tab_count(&game, tab);
                 let label = if n > 0 {
@@ -155,6 +159,7 @@ pub fn draw(
                 Tab::Pricing => pricing::show(ui, &game, &mut state.pricing, &mut cmds),
                 Tab::House => house::show(ui, &game, &mut state.house, &mut cmds),
                 Tab::Money => money::show(ui, &game),
+                Tab::Permits => permits::show(ui, &game, &mut cmds),
             });
     });
     if let Some(room) = house_view::area(&mut root, game.engine.world(), &mut view) {
@@ -193,6 +198,7 @@ fn tab_count(game: &GameState, tab: Tab) -> usize {
             .filter_map(|r| r.text)
             .filter(|id| game.narrator.text(*id).is_some_and(|n| !n.seen))
             .count(),
+        Tab::Permits => permits::attention(w),
         _ => 0,
     }
 }

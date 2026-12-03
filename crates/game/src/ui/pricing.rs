@@ -12,6 +12,7 @@ use crate::driver::GameState;
 use bevy_egui::egui::{self, Color32};
 use sim_core::domain::guests::{CancellationPolicy, Channel, DemandCommand, DemandTuning};
 use sim_core::domain::house::Room;
+use sim_core::domain::rules::ComplianceItem;
 use sim_core::ids::RoomId;
 use sim_core::{Cents, PlayerCommand, Tuning, World};
 use sim_demand::wtp;
@@ -132,6 +133,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
 
     ui.add_space(8.0);
     ui.heading("Channels");
+    registration_note(ui, w, game.engine.tuning());
     channels(ui, w, game.engine.tuning(), cmds);
 
     ui.add_space(8.0);
@@ -351,6 +353,33 @@ fn calendar(ui: &mut egui::Ui, w: &World, rooms: &[&Room], cmds: &mut Vec<Player
                 ui.end_row();
             }
         });
+}
+
+/// Platforms delist a listing without a registration number; say so where the player lists.
+fn registration_note(ui: &mut egui::Ui, w: &World, tuning: &Tuning) {
+    if w.rules.has(ComplianceItem::RegistrationNumber) {
+        return;
+    }
+    let countdown = super::permits::delisting_countdown(w, tuning);
+    if countdown.is_empty() {
+        ui.colored_label(
+            WARN,
+            format!(
+                "Platforms need a registration number (Permits tab), or they delist you after \
+                 {} days.",
+                tuning.rules.regulation.delist_after_days
+            ),
+        );
+    }
+    for (channel, left) in countdown {
+        ui.colored_label(
+            BAD,
+            format!(
+                "{} delists you in {left} day(s): get a registration number in the Permits tab.",
+                labels::channel(channel)
+            ),
+        );
+    }
 }
 
 fn channels(ui: &mut egui::Ui, w: &World, tuning: &Tuning, cmds: &mut Vec<PlayerCommand>) {

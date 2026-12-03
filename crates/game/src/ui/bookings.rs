@@ -63,7 +63,8 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
     if w.demand.requests.is_empty() {
         ui.weak(
             "No requests. Guests ask for rooms that are a guest room, have a bed, are priced \
-             and open, on at least one listed channel.",
+             and open, on at least one listed channel. Platforms also need a registration \
+             number (Permits tab).",
         );
     } else {
         egui::Grid::new("requests")

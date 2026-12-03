@@ -105,24 +105,26 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
             for col in &cols {
                 let frame = egui::Frame::group(ui.style()).inner_margin(6.0);
                 let (_, payload) = ui.dnd_drop_zone::<TaskId, ()>(frame, |ui| {
-                    ui.set_width(200.0);
-                    ui.set_min_height(160.0);
-                    ui.horizontal(|ui| {
-                        ui.strong(&col.name);
-                        if col.away {
-                            ui.colored_label(BAD, "away today");
+                    ui.vertical(|ui| {
+                        ui.set_width(200.0);
+                        ui.set_min_height(160.0);
+                        ui.horizontal(|ui| {
+                            ui.strong(&col.name);
+                            if col.away {
+                                ui.colored_label(BAD, "away today");
+                            }
+                        });
+                        if let (Some(t), Some(wk)) = (dragged, col.worker) {
+                            if allowed(w, wk, t) {
+                                ui.colored_label(GOOD, "can do this");
+                            } else {
+                                ui.colored_label(BAD, "cannot do this");
+                            }
+                        }
+                        for t in open.iter().filter(|t| t.assigned == col.worker) {
+                            task_card(ui, w, t, &cols, &mut drop);
                         }
                     });
-                    if let (Some(t), Some(wk)) = (dragged, col.worker) {
-                        if allowed(w, wk, t) {
-                            ui.colored_label(GOOD, "can do this");
-                        } else {
-                            ui.colored_label(BAD, "cannot do this");
-                        }
-                    }
-                    for t in open.iter().filter(|t| t.assigned == col.worker) {
-                        task_card(ui, w, t, &cols, &mut drop);
-                    }
                 });
                 if let (Some(id), Some(worker)) = (payload, col.worker) {
                     drop = Some((*id, worker));
@@ -170,7 +172,7 @@ fn task_card(
     let resp = ui
         .dnd_drag_source(egui::Id::new(("task", t.id.0)), t.id, |ui| {
             egui::Frame::new()
-                .fill(ui.visuals().faint_bg_color)
+                .fill(ui.visuals().extreme_bg_color)
                 .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
                 .corner_radius(4.0)
                 .inner_margin(4.0)
@@ -379,7 +381,7 @@ fn help_and_supplies(
             let s = &ops.stock;
             ui.label("Stock");
             ui.label(format!(
-                "Linen {} clean, {} dirty · Breakfast {} portions ({} days old) · Toiletries {}",
+                "Linen {} clean, {} dirty · Breakfast {} portions (bought {} d ago) · Toiletries {}",
                 s.linen_clean,
                 s.linen_dirty,
                 s.breakfast_portions,

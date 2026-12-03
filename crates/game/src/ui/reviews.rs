@@ -16,6 +16,9 @@ use sim_core::{PlayerCommand, World};
 /// Reviews shown at most (newest first).
 const SHOWN: usize = 40;
 
+/// A review counts as new for this many days after it goes public.
+const NEW_DAYS: u32 = 2;
+
 /// Colour for a 0–10 review score.
 pub fn score_color(score: f64) -> Color32 {
     if score >= 8.5 {
@@ -176,7 +179,8 @@ fn review(
                 labels::channel(r.channel),
                 short_date(w, r.publish)
             ));
-            if narrated.is_some_and(|(_, n)| !n.seen) {
+            // "New" by date: the text is marked seen the moment it is on screen.
+            if w.today().0.saturating_sub(r.publish.0) <= NEW_DAYS {
                 ui.colored_label(GOOD, "new");
             }
         });

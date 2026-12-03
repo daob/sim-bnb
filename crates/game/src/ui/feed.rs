@@ -12,6 +12,7 @@ use sim_core::domain::guests::DemandEvent as D;
 use sim_core::domain::house::HouseEvent as H;
 use sim_core::domain::household::HouseholdEvent as F;
 use sim_core::domain::ops::OpsEvent as O;
+use sim_core::domain::progress::ProgressEvent as P;
 use sim_core::domain::rules::RulesEvent as R;
 use sim_core::domain::stay::StayEvent as S;
 use sim_core::ids::{BookingId, CardInstanceId};
@@ -272,6 +273,39 @@ pub fn line(w: &World, kind: &SimEventKind) -> Option<(String, Tone)> {
                 }
             }
             E::InspectionTriggered(d) => (format!("Inspection due by {}", short_date(w, *d)), Warn),
+        },
+        SimEventKind::Progress(p) => match p {
+            P::Warning { fail, earliest } => (
+                format!(
+                    "Warning: {} possible from {}",
+                    labels::fail(*fail),
+                    short_date(w, *earliest)
+                ),
+                Bad,
+            ),
+            P::WarningLifted(f) => (format!("Danger passed: {}", labels::fail(*f)), Good),
+            P::Failed(f) => (format!("It happened: {}", labels::fail(*f)), Bad),
+            P::DoctorsOrders { until } => (
+                format!("Doctor's orders: closed until {}", short_date(w, *until)),
+                Bad,
+            ),
+            P::AppealOpened { decision } => (
+                format!(
+                    "Permit appeal opened, decision {}",
+                    short_date(w, *decision)
+                ),
+                Warn,
+            ),
+            P::AppealDecided { granted: true } => ("Appeal granted".into(), Good),
+            P::AppealDecided { granted: false } => ("Appeal refused".into(), Bad),
+            P::GoalMet(g) => (format!("Goal met: {}", labels::words(g)), Good),
+            P::ChapterEnded { chapter, met, of } => (
+                format!("{} ends: {met} of {of} goals", labels::words(chapter)),
+                Plain,
+            ),
+            P::ChapterStarted(c) => (format!("New chapter: {}", labels::words(c)), Good),
+            P::YearScored { year, life } => (format!("Year {year} done: Life score {life}"), Good),
+            P::CampaignEnded(e) => (format!("The end: {}", labels::words(e)), Plain),
         },
         SimEventKind::Engine(k) => (labels::key(k), Plain),
     };

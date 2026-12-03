@@ -17,6 +17,33 @@ pub fn key(k: &str) -> String {
     narrator::templates::cap(&narrator::templates::humanise(k))
 }
 
+/// An enum value with no word table yet (chapters, goals, endings) as words:
+/// `FirstSummer` → `"First summer"`.
+pub fn words(v: &impl std::fmt::Debug) -> String {
+    let raw = format!("{v:?}");
+    let mut out = String::new();
+    for (i, ch) in raw.chars().take_while(|c| c.is_alphanumeric()).enumerate() {
+        if ch.is_uppercase() && i > 0 {
+            out.push(' ');
+            out.extend(ch.to_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Fail state.
+pub fn fail(f: sim_core::domain::progress::FailState) -> &'static str {
+    use sim_core::domain::progress::FailState::*;
+    match f {
+        Bankruptcy => "bankruptcy",
+        PermitWithdrawn => "permit withdrawn",
+        FamilyClosed => "the family closes the B&B",
+        DoctorsOrders => "doctor's orders",
+    }
+}
+
 /// Booking channel.
 pub fn channel(c: Channel) -> &'static str {
     match c {
@@ -357,5 +384,6 @@ mod tests {
             "Wi-Fi maintenance"
         );
         assert_eq!(key("noise_complaint"), "Noise complaint");
+        assert_eq!(words(&Upgrade::FamilyDoorbell), "Family doorbell");
     }
 }

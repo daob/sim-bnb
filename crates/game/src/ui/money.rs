@@ -2,6 +2,7 @@
 //! and loans (GDD "Economy"). Read-only: money moves through other panels' commands.
 
 use super::common::{self, BAD, GOOD, WARN};
+use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::rules::VatRegime;
@@ -58,7 +59,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState) {
             .spacing([24.0, 4.0])
             .show(ui, |ui| {
                 for (acc, amount) in &lines {
-                    ui.label(format!("{acc:?}"));
+                    ui.label(labels::account(*acc));
                     let color = if *amount >= Cents::ZERO { GOOD } else { BAD };
                     ui.colored_label(color, amount.to_string());
                     ui.end_row();
@@ -135,7 +136,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState) {
         .show(ui, |ui| {
             for e in w.finance.ledger.entries().iter().rev().take(12) {
                 ui.weak(w.clock.date_of(e.day).to_string());
-                ui.label(format!("{:?}", e.account));
+                ui.label(labels::account(e.account));
                 ui.label(&e.memo);
                 let color = if e.amount >= Cents::ZERO { GOOD } else { BAD };
                 ui.colored_label(color, e.amount.to_string());

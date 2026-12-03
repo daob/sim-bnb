@@ -4,6 +4,7 @@
 //! B&B area they would leave; furnishing shows the new room quality q.
 
 use super::common::{self, BAD, GOOD, WARN, buy_button};
+use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::house::{
@@ -136,7 +137,7 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
                 let Some(cost) = t.upgrade_cost(u) else {
                     continue;
                 };
-                ui.label(format!("{u:?}"));
+                ui.label(labels::upgrade(u));
                 ui.weak(effect);
                 let owned = u != Upgrade::GuestBike && w.house.has_upgrade(u);
                 if owned {
@@ -155,14 +156,14 @@ pub fn show(ui: &mut egui::Ui, game: &GameState, form: &mut Form, cmds: &mut Vec
             ui.label("Breakfast set-up");
             ui.weak(match w.house.breakfast_setup {
                 None => "none: sets the breakfast tier ceiling".to_string(),
-                Some(tier) => format!("{tier:?}"),
+                Some(tier) => labels::tier(tier).to_string(),
             });
             ui.horizontal(|ui| {
                 for tier in TIERS {
                     let Some(cost) = t.furnish_cost(FurnishItem::BreakfastSetup, tier) else {
                         continue;
                     };
-                    if buy_button(ui, w, limit, &format!("{tier:?}"), cost, "Breakfast set-up") {
+                    if buy_button(ui, w, limit, labels::tier(tier), cost, "Breakfast set-up") {
                         // The room is ignored for the house-wide breakfast set-up.
                         let room = w.house.rooms.first().map_or(RoomId(0), |r| r.id);
                         cmds.push(PlayerCommand::House(HouseCommand::Furnish {
@@ -253,8 +254,8 @@ fn room_details(
             ui.label(format!(
                 "q {:.2}: bed {}, decor {}{}{}{}{}",
                 room.quality(),
-                room.bed_tier.map_or("none".into(), |t| format!("{t:?}")),
-                room.decor_tier.map_or("none".into(), |t| format!("{t:?}")),
+                room.bed_tier.map_or("none", labels::tier),
+                room.decor_tier.map_or("none", labels::tier),
                 if room.en_suite { ", en-suite" } else { "" },
                 if room.desk { ", desk" } else { "" },
                 if room.ac { ", AC" } else { "" },
@@ -293,7 +294,7 @@ fn room_details(
                             } else {
                                 String::new()
                             };
-                            if buy_button(ui, w, limit, &format!("{tier:?}"), cost, &effect) {
+                            if buy_button(ui, w, limit, labels::tier(tier), cost, &effect) {
                                 cmds.push(PlayerCommand::House(HouseCommand::Furnish {
                                     room: room.id,
                                     item,
@@ -308,7 +309,7 @@ fn room_details(
                     let Some(cost) = t.upgrade_cost(u) else {
                         continue;
                     };
-                    ui.label(format!("{u:?}"));
+                    ui.label(labels::upgrade(u));
                     let owned = match u {
                         Upgrade::EnSuite => room.en_suite,
                         Upgrade::Soundproofing => room.soundproofed,
@@ -364,7 +365,7 @@ fn systems(ui: &mut egui::Ui, w: &World, tuning: &sim_core::Tuning, cmds: &mut V
                 let Some(spec) = t.system(sys) else {
                     continue;
                 };
-                ui.label(format!("{sys:?}"));
+                ui.label(labels::system(sys));
                 let broken = state.broken_since.is_some();
                 let text = if broken {
                     "BROKEN".to_string()

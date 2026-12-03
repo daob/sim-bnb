@@ -3,6 +3,7 @@
 //! room revenue, the channel fee and the KOR line.
 
 use super::common::{BAD, GOOD, WARN};
+use super::labels;
 use crate::driver::GameState;
 use bevy_egui::egui;
 use sim_core::domain::guests::{
@@ -34,7 +35,10 @@ pub fn channel_fee(t: &DemandTuning, channel: Channel, value: Cents) -> Cents {
 pub fn accept_effect(world: &World, t: &sim_core::Tuning, req: &BookingRequest) -> String {
     let total: Cents = req.prices.iter().copied().sum();
     let fee = channel_fee(&t.demand, req.channel, total);
-    let mut s = format!("+{total} room revenue, −{fee} {:?} fee", req.channel);
+    let mut s = format!(
+        "+{total} room revenue, −{fee} {} fee",
+        labels::channel(req.channel)
+    );
     if world.rules.vat == VatRegime::Kor {
         let (line, warn) = t.rules.kor;
         let after = world.rules.turnover_ytd + total;
@@ -139,13 +143,20 @@ fn request_row(
     let guest = w.demand.guests.get(&req.guest);
     let who = guest.map_or_else(
         || "?".to_string(),
-        |g| format!("{} ({:?}, party of {})", g.first_name, g.archetype, g.party),
+        |g| {
+            format!(
+                "{} ({}, party of {})",
+                g.first_name,
+                labels::archetype(g.archetype),
+                g.party
+            )
+        },
     );
     ui.label(who);
     ui.label(room_name(w, req.room));
     ui.label(short_date(w, req.arrival));
     ui.label(req.nights.to_string());
-    ui.label(format!("{:?}", req.channel));
+    ui.label(labels::channel(req.channel));
     let total: Cents = req.prices.iter().copied().sum();
     let avg = Cents(total.0 / req.prices.len().max(1) as i64);
     ui.label(format!("{total} ({avg}/n)"));

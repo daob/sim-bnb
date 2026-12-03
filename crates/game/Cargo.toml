@@ -12,6 +12,7 @@ sim-core.workspace = true
 sim-content.workspace = true
 sim-engine.workspace = true
 sim-demand.workspace = true
+sim-ops.workspace = true
 narrator.workspace = true
 narrator-webllm.workspace = true
 bevy.workspace = true

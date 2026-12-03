@@ -12,6 +12,7 @@
 mod bookings;
 mod cards;
 mod common;
+mod explain;
 mod family;
 mod feed;
 mod house;

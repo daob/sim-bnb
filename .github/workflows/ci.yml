@@ -98,7 +98,7 @@ jobs:
             -o dist/game_bg.wasm dist/game_bg.wasm
           ls -la dist/game_bg.wasm
           echo "gzipped: $(gzip -9 -c dist/game_bg.wasm | wc -c) bytes"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 

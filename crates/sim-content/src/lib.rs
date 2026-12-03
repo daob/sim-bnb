@@ -47,9 +47,10 @@ mod tests {
     #[test]
     fn embedded_tuning_parses() {
         let t = super::load_tuning().expect("tuning.ron");
-        assert_eq!(
-            t.demand.base_rate,
-            sim_core::Tuning::default().demand.base_rate
-        );
+        let d = sim_core::Tuning::default();
+        // Overridden fields change; fields left out keep their GDD defaults.
+        assert_ne!(t.demand.base_rate, d.demand.base_rate);
+        assert_eq!(t.demand.p_ref, d.demand.p_ref);
+        assert_eq!(t.rules, d.rules);
     }
 }

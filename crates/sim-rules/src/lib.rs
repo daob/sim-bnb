@@ -37,7 +37,7 @@ impl Subsystem for RulesSystem {
     }
 
     /// Tonight's stay revenue and costs, side-exit payouts, tonight's breach checks, the
-    /// listing gate, the permit decision, neighbours, policy cards, a due inspection, then
+    /// listing gate, the permit decision, reinstatement after a granted appeal, neighbours, policy cards, a due inspection, then
     /// the turnover/VAT scan of the day's ledger lines and the overdraft check.
     fn on_day_end(&self, world: &mut World, ctx: &mut Ctx) {
         let today = world.today();
@@ -46,6 +46,7 @@ impl Subsystem for RulesSystem {
         permit::observe_night(world, ctx, today);
         permit::check_listings(world, ctx, today);
         permit::decide(world, ctx, today);
+        permit::reinstate_after_appeal(world, ctx, today);
         neighbours::daily(world, ctx, today);
         policy::daily(world, ctx, today);
         inspection::run_due(world, ctx, today);

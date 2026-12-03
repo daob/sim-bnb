@@ -59,6 +59,10 @@ pub fn stay_blocker(
         if !r.bookable_on(night) {
             return Some("room_not_bookable");
         }
+        if world.progress.closed_on(night) {
+            // Doctor's orders (PRG-1): the whole B&B is closed.
+            return Some("bnb_closed");
+        }
         if world.demand.is_blocked(room, night) {
             return Some("night_blocked");
         }

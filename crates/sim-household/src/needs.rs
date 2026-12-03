@@ -132,10 +132,12 @@ fn pride_from_reviews(world: &mut World, day: Day, t: &HouseholdTuning) {
 }
 
 /// Planned family time for `day` happens: Attention for each family member, stress relief
-/// for the host (−5 per hour; hobby −8). A trip with guests in the house and no resident
-/// does not happen. Past plans are dropped.
+/// for the host (−5 per hour; hobby −8). A trip goes ahead even if guests booked in after it
+/// was planned: with no resident at home that is the host's breach, which `sim-rules` sees
+/// in tonight's checks (GDD "Resident present"). So today's plans stay in
+/// `HouseholdState::planned` until the next day end, after the Rules day-end hook has run;
+/// earlier plans are dropped.
 fn family_time(world: &mut World, day: Day, t: &HouseholdTuning) {
-    let guests_tonight = world.demand.guests_on(day) > 0;
     let hh = &mut world.household;
     let due: Vec<FamilyTime> = hh
         .planned
@@ -143,12 +145,11 @@ fn family_time(world: &mut World, day: Day, t: &HouseholdTuning) {
         .filter(|(d, _)| *d == day)
         .map(|(_, k)| *k)
         .collect();
-    hh.planned.retain(|(d, _)| *d > day);
+    hh.planned.retain(|(d, _)| *d >= day);
     for kind in due {
         let (hours, attention, relief) = match kind {
             FamilyTime::Dinner => (t.family_time[0].0, t.family_time[0].1, None),
             FamilyTime::Day => (t.family_time[1].0, t.family_time[1].1, None),
-            FamilyTime::Trip if guests_tonight => continue,
             FamilyTime::Trip => (t.family_time[2].0, t.family_time[2].1, None),
             FamilyTime::Hobby => (0.0, 0.0, Some(t.stress_hobby)),
         };
@@ -465,11 +466,15 @@ mod tests {
         assert_eq!(need(&w, MemberRole::Teen, Need::Attention), 83.0);
         // −5 (1 h dinner), −20 (4 h day), −8 hobby.
         assert_eq!(w.household.host.as_ref().unwrap().stress, 17.0);
+        // Today's plans stay listed until the next day end (for the Rules checks).
+        assert_eq!(w.household.planned.len(), 4);
+        w.clock.now = Day(1).start();
+        end_day(&mut w, &t);
         assert_eq!(w.household.planned, vec![(Day(1), FamilyTime::Trip)]);
     }
 
     #[test]
-    fn trip_with_guests_and_no_resident_does_not_happen() {
+    fn a_trip_with_guests_goes_ahead_and_stays_visible_tonight() {
         let mut t = Tuning::default();
         t.household.need_recovery_rate = 0.0;
         let mut w = world(&t);
@@ -477,7 +482,12 @@ mod tests {
         book(&mut w, attic, Day(0), 1, 1, 0.0);
         w.household.planned = vec![(Day(0), FamilyTime::Trip)];
         end_day(&mut w, &t);
-        assert_eq!(need(&w, MemberRole::Child, Need::Attention), 70.0);
+        // The family went: +25 Attention.
+        assert_eq!(need(&w, MemberRole::Child, Need::Attention), 95.0);
+        // Tonight's trip is still listed for the Rules day-end check, then dropped.
+        assert_eq!(w.household.planned, vec![(Day(0), FamilyTime::Trip)]);
+        w.clock.now = Day(1).start();
+        end_day(&mut w, &t);
         assert!(w.household.planned.is_empty());
     }
 

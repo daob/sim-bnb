@@ -272,7 +272,7 @@ fn complete(world: &mut World, ctx: &mut Ctx, id: TaskId, worker: Worker, level:
                     .get(&b)
                     .is_some_and(|b| b.departure() == today);
                 let w = if last && factor == StayFactor::Breakfast {
-                    t.peak_end_weight
+                    tuning.stay.peak_end_weight
                 } else {
                     1.0
                 };
@@ -342,6 +342,7 @@ fn before_effects(world: &mut World, ctx: &mut Ctx, task: &sim_core::domain::ops
 /// toiletries paid.
 fn check_in(world: &mut World, ctx: &mut Ctx, task: &sim_core::domain::ops::Task, q: f64) {
     let t = &ctx.tuning.ops;
+    let peak_end = ctx.tuning.stay.peak_end_weight;
     let Some(bid) = task.booking else {
         return;
     };
@@ -355,14 +356,8 @@ fn check_in(world: &mut World, ctx: &mut Ctx, task: &sim_core::domain::ops::Task
     let (room, guest_nights) = (b.room, b.party as i64 * b.nights as i64);
     ctx.emit(SimEventKind::Ops(OpsEvent::CheckedIn(bid)));
     let clean = world.house.room(room).map_or(0.0, |r| r.cleanliness);
-    queue_sample(
-        world,
-        bid,
-        StayFactor::Cleanliness,
-        clean,
-        t.peak_end_weight,
-    );
-    queue_sample(world, bid, StayFactor::Host, q, t.peak_end_weight);
+    queue_sample(world, bid, StayFactor::Cleanliness, clean, peak_end);
+    queue_sample(world, bid, StayFactor::Host, q, peak_end);
     let tier = world.ops.toiletries_tier.level() as usize;
     let cost = Cents(t.toiletries_cost[tier.min(2)]) * guest_nights;
     if cost > Cents::ZERO {

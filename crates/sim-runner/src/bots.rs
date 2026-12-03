@@ -1,6 +1,8 @@
-//! Scripted strategies. Foundation ships two simple ones; ticket BOT-1 adds the GDD five.
+//! Simple scripted bots (idle, starter) and the lookup by name. The five GDD strategies
+//! live in [`crate::strategies`].
 
 use crate::Bot;
+use crate::strategies::{Strategy, StrategyBot};
 use sim_core::domain::guests::{Channel, DemandCommand};
 use sim_core::domain::house::{FurnishItem, HouseCommand, RoomRole, Tier, Upgrade};
 use sim_core::domain::rules::{ComplianceItem, RulesCommand};
@@ -87,11 +89,22 @@ impl Bot for StarterBot {
     }
 }
 
-/// Bot by name.
+/// Every bot name [`by_name`] knows.
+pub const NAMES: [&str; 7] = [
+    "idle",
+    "starter",
+    "balanced",
+    "greedy",
+    "cosy",
+    "rule_breaker",
+    "lazy",
+];
+
+/// Bot by name: `idle`, `starter`, or one of the five strategies.
 pub fn by_name(name: &str) -> Option<Box<dyn Bot>> {
     match name {
         "idle" => Some(Box::new(IdleBot)),
         "starter" => Some(Box::new(StarterBot::default())),
-        _ => None,
+        other => Strategy::by_name(other).map(|s| Box::new(StrategyBot::new(s)) as Box<dyn Bot>),
     }
 }

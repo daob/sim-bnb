@@ -1,0 +1,10 @@
+strategy             price profit stars stress harm nights probs fail burn
+Party machine         €100  10104  2.97    21    71    174   23  0.00 0.0
+Volume, 1 room         €90  12405  3.11    41    56    222   25  0.04 0.0
+Mid-market            €100  12987  4.01    43    69    279    3  0.00 0.0
+Boutique              €170  15660  4.38    37    77    240    3  0.00 0.0
+Premium long stay      €85   7042  4.26     5    92    218    1  0.00 0.0
+Lodger                 €40   6143  3.60     3    90    229    1  0.00 0.0
+Weekday business      €100   6738  4.03    11    89    171    2  0.00 0.0
+Quiet premium         €100  11275  3.94    19    82    233    2  0.00 0.0
+Two-room tycoon       €100  18406  3.87    51    62    392    3  0.00 0.0

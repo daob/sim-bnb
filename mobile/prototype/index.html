@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SimBnB Pocket</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a cosy pocket game, warm and quick, honest about the trade-offs.
+   IDEA: a Dutch terraced house seen from the street; its windows light up with guests.
+   PICTURE: the step-gabled house, with neighbours either side, as the home screen.
+   COLOUR and TYPE: Delft blue dominant, sky support, tulip orange accent; Fredoka titles, Nunito text.
+   LAYOUT: one phone column: meters on top, house, week strip, a big Next-week button, tab bar at the thumb. */
+:root{color-scheme:light dark;
+--bg:light-dark(#dfe9f7,#0b1428);--card:light-dark(#fff,#15213d);--ink:light-dark(#14213d,#e8eefc);--mute:light-dark(#5b6b88,#9fb0d3);
+--blue:light-dark(#1f4e9c,#5b8ff0);--deep:light-dark(#163a76,#0f1d3a);--tulip:#ff7a1a;--line:light-dark(#c9d7ee,#26365e);
+--good:light-dark(#1f8a5b,#4cc38a);--bad:light-dark(#c8382c,#ff6b5e);--sky:light-dark(#bcd5f5,#0f1d3a);--win:light-dark(#2a3f66,#1a2747)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--tulip);outline-offset:2px}
+.app{max-width:440px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
+@media(min-width:600px){body{padding:24px 0}.app{height:calc(100dvh - 48px);border-radius:28px;box-shadow:0 20px 60px #0003;overflow:hidden;border:1px solid var(--line)}}
+.hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 12px 8px;background:var(--deep);color:#fff}
+.m{background:#ffffff14;border-radius:12px;padding:6px 8px}
+.m b{display:block;font:600 18px Fredoka,sans-serif;white-space:nowrap}
+.m small{font-size:12px;opacity:.8;display:flex;justify-content:space-between;gap:4px}
+.bar{height:5px;border-radius:3px;background:#ffffff26;margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px;background:#fff;transition:width .4s}
+.m.warn .bar i{background:var(--tulip)}.m.alarm .bar i{background:#ff5a4e}
+main{flex:1;overflow-y:auto;padding:12px 14px 18px}
+.view{display:none}.view.on{display:block}
+.title{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 8px}.title h2{font-size:24px}.title span{color:var(--mute);font-size:14px}
+.scene{border-radius:18px;overflow:hidden;background:var(--sky);border:1px solid var(--line)}
+.scene svg{display:block;width:100%;height:auto}
+.strip{margin:12px 0;background:var(--card);border-radius:16px;padding:10px 12px;border:1px solid var(--line)}
+.strip h3{font-size:15px;margin-bottom:6px}
+.row{display:grid;grid-template-columns:52px repeat(7,minmax(0,1fr));gap:3px;align-items:center;font-size:12px}
+.row .c{height:26px;border-radius:6px;background:light-dark(#eef3fb,#1b2a4d);display:grid;place-items:center;color:#fff;font-weight:800}
+.row .c.closed{background:repeating-linear-gradient(45deg,transparent 0 4px,var(--line) 4px 6px)}
+.row .h{color:var(--mute);text-align:center}
+.go{width:100%;border:0;border-radius:16px;background:var(--tulip);color:#fff;font:600 20px Fredoka,sans-serif;padding:14px;min-height:56px;box-shadow:0 6px 0 #c85a0c}
+.go:active{transform:translateY(3px);box-shadow:0 3px 0 #c85a0c}
+.go[disabled]{opacity:.5}
+.note{color:var(--mute);font-size:14px;margin:8px 2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.card h3{font-size:17px;margin-bottom:6px}
+.seg{display:flex;gap:4px;background:light-dark(#eef3fb,#0f1a33);border-radius:12px;padding:3px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;font-size:14px}
+.seg button.on{background:var(--blue);color:#fff}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.days button{min-height:44px;border-radius:10px;border:2px solid var(--line);background:none;font-weight:800}
+.days button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.price{display:flex;align-items:center;gap:12px}.price output{font:600 30px Fredoka,sans-serif;min-width:88px;white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--tulip);height:44px}
+.dem{display:grid;grid-template-columns:24px 92px minmax(0,1fr) 40px;gap:6px;align-items:center;font-size:14px;margin-top:4px}
+.dem .t{height:10px;border-radius:5px;background:light-dark(#eef3fb,#0f1a33);overflow:hidden}.dem .t i{display:block;height:100%}
+.dem span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tier{border:2px solid var(--line);border-radius:12px;padding:8px;font-size:13px;background:none;text-align:left;min-height:96px}
+.tier b{display:block;font:600 16px Fredoka,sans-serif}.tier.on{border-color:var(--tulip);background:light-dark(#fff4ea,#2a2116)}
+.tier[disabled]{cursor:default}.tier[disabled]:not(.on){opacity:.5}
+.btn{border:2px solid var(--blue);background:none;color:var(--blue);border-radius:12px;padding:10px 12px;font-weight:800;min-height:44px;width:100%}
+.btn[disabled]{opacity:.45}
+.rule{display:grid;grid-template-columns:28px minmax(0,1fr) 170px;gap:8px;align-items:center;margin:6px 0}
+.rule .seg button{font-size:12px;min-height:36px}
+.ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center}.ico svg{width:14px;height:14px}
+.deck{position:relative;height:340px;margin:6px 0 10px}
+.g{position:absolute;inset:0;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 10px 30px #0002;touch-action:pan-y;user-select:none;transition:transform .25s}
+.g.drag{transition:none}
+.g .top{display:flex;gap:12px;align-items:center}.g .top .ico{width:56px;height:56px}.g .top .ico svg{width:30px;height:30px}
+.g h3{font-size:24px}.g .sub{color:var(--mute)}
+.g dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:16px 0 0;font-size:15px}.g dt{color:var(--mute)}.g dd{margin:0;font-weight:700}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;margin:12px 6px 0 0;background:light-dark(#eef3fb,#0f1a33)}
+.tag.r{background:light-dark(#ffe3df,#3a1a1a);color:var(--bad)}
+.stamp{position:absolute;top:22px;right:18px;font:600 22px Fredoka;border:3px solid;border-radius:10px;padding:2px 10px;opacity:0;transform:rotate(8deg)}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.yn button{min-height:52px;border-radius:14px;border:0;font:600 18px Fredoka}
+.yn .no{background:light-dark(#ffe3df,#3a1a1a);color:var(--bad)}.yn .yes{background:light-dark(#dcf3e7,#123325);color:var(--good)}
+.empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:22px;padding:24px}
+.spark{display:grid;grid-template-columns:90px minmax(0,1fr) 58px;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.spark svg{width:100%;height:36px}.spark b{text-align:right;white-space:nowrap}
+.medals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.medal{border-radius:14px;padding:10px 6px;background:light-dark(#eef3fb,#0f1a33);font-size:13px}
+.medal .disc{width:44px;height:44px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font:600 16px Fredoka;color:#fff;background:#9aa7bf}
+.medal.gold .disc{background:#e0a91b}.medal.silver .disc{background:#9fb1c8}.medal.bronze .disc{background:#b8733d}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border:0;background:none;min-height:58px;font-size:13px;font-weight:700;color:var(--mute);position:relative}
+.tabs button.on{color:var(--blue)}.tabs svg{display:block;margin:0 auto 2px;width:22px;height:22px}
+.badge{position:absolute;top:6px;left:calc(50% + 6px);background:var(--tulip);color:#fff;border-radius:999px;font-size:11px;padding:0 6px;min-width:18px}
+.sheet{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.on{display:flex}
+.sheet>div{background:var(--card);width:100%;max-width:440px;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet>div{animation:none}.g{transition:none}}
+.ledger{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}.ledger td{padding:4px 0;border-bottom:1px solid var(--line)}.ledger td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.story{margin:6px 0;padding-left:10px;border-left:3px solid var(--tulip);font-size:15px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud" id="hud"></header>
+  <main>
+    <section class="view on" id="v-home">
+      <div class="title"><h2 id="wk">Week 1</h2><span id="date"></span></div>
+      <div class="scene" id="scene"></div>
+      <div class="strip"><h3>This week</h3><div id="strip"></div></div>
+      <button class="go" id="go">Run the week</button>
+      <p class="note" id="hint"></p>
+    </section>
+    <section class="view" id="v-guests">
+      <div class="title"><h2>Booking requests</h2><span id="qcount"></span></div>
+      <div class="deck" id="deck"></div>
+      <div class="yn"><button class="no" id="no">Decline</button><button class="yes" id="yes">Accept</button></div>
+      <p class="note">Swipe right to accept, left to decline. Requests you don't answer by next week book elsewhere.</p>
+      <div class="card"><h3>House rules for each guest type</h3><div id="rules"></div>
+        <p class="note">Always books them without asking. Ask puts them in this deck. Never turns them away.</p></div>
+    </section>
+    <section class="view" id="v-setup">
+      <div class="card"><h3>Price per night</h3>
+        <div class="price"><output id="pv">€75</output><input type="range" id="price" min="30" max="220" step="5" value="75" aria-label="Price per night"></div>
+        <p class="note" style="margin-top:0">Share of each guest type willing to pay this, at your quality and stars:</p>
+        <div id="demand"></div></div>
+      <div class="card"><h3>Minimum stay</h3><div class="seg" id="minstay"></div>
+        <p class="note">Longer minimum stays mean fewer check-ins and less work, but turn away party groups and weekenders.</p></div>
+      <div class="card"><h3>Open nights</h3><div class="days" id="days"></div>
+        <p class="note">Free Friday and Saturday nights count double for your family.</p></div>
+      <div class="card"><h3>Room quality</h3><div class="tiers" id="tiers"></div></div>
+      <div class="card"><h3>Guest rooms: <span id="nrooms">1</span></h3>
+        <button class="btn" id="room2">Turn the kids' room into a second guest room</button>
+        <p class="note">Costs €1,500 and 15 harmony at once. Doubles your capacity, and your guests' noise.</p></div>
+    </section>
+    <section class="view" id="v-year">
+      <div class="title"><h2>Your year</h2><span id="style"></span></div>
+      <div class="card" id="sparks"></div>
+      <div class="card"><h3>Year-end medals, if the year ended now</h3><div class="medals" id="medals"></div>
+        <p class="note">Gold in all three is out of reach on purpose: pick what your B&amp;B is for.</p></div>
+      <button class="btn" id="restart">Start a new year</button>
+    </section>
+  </main>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+<div class="sheet" id="sheet"><div id="sheetIn"></div></div>
+<script src="model.js"></script>
+<script>
+{
+const M = window.BnbModel, T = M.T, K = M.TYPE_KEYS;
+const COL = { party: '#e0457b', couples: '#e86a5a', tourist: '#2f8fd8', business: '#4b5d75', longstay: '#2aa198' };
+const IC = {
+  party: '<path d="M9 3v10.5A2.5 2.5 0 1 1 7 11V5l8-2v8.5A2.5 2.5 0 1 1 13 9V3z" fill="#fff"/>',
+  couples: '<path d="M10 17s-7-4.3-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 17 8c0 4.7-7 9-7 9z" fill="#fff"/>',
+  tourist: '<rect x="2" y="6" width="16" height="11" rx="2" fill="#fff"/><rect x="7" y="3" width="6" height="4" rx="1" fill="#fff"/><circle cx="10" cy="11.5" r="3" fill="#2f8fd8"/>',
+  business: '<rect x="2" y="7" width="16" height="10" rx="2" fill="#fff"/><path d="M7 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" stroke="#fff" stroke-width="2" fill="none"/>',
+  longstay: '<rect x="4" y="5" width="12" height="13" rx="2" fill="#fff"/><path d="M8 5V2h4v3" stroke="#fff" stroke-width="2" fill="none"/><path d="M8 9v6M12 9v6" stroke="#2aa198" stroke-width="1.5"/>' };
+const ico = (k, s = 24) => `<span class="ico" style="background:${COL[k]};width:${s}px;height:${s}px"><svg viewBox="0 0 20 20">${IC[k]}</svg></span>`;
+const STORY = { party: ['Came home loudly at 3 a.m. The neighbours noticed.', 'Red wine on the rug, and a broken glass.'],
+  couples: ['A surprise-proposal set-up went wrong in the garden.'], tourist: ['Lost the key; you cycled out at midnight.', 'Booked tickets for the wrong museum and blamed the tips.'],
+  business: ['The Wi-Fi dropped during an important call.'], longstay: ['Cooking dinners in your kitchen every night now.', 'A long-stay guest and your teenager are fighting over the shower.'] };
+const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const eur = x => (x < 0 ? '−€' : '€') + Math.abs(Math.round(x)).toLocaleString('en-GB');
+const dateOf = d => new Date(2027, 0, 4 + d);
+const fmtD = d => dateOf(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const $ = id => document.getElementById(id);
+let g, mode, deck, view = 'home', seed;
+
+function start() {
+  seed = (Date.now() % 100000) + 1;
+  g = M.newGame(seed, { price: 75, minStay: 1, tier: 0, rooms: 1, manual: true, open: [1, 1, 1, 1, 1, 1, 1].map(Boolean), accept: {} });
+  mode = { party: 'ask', couples: 'ask', tourist: 'always', business: 'always', longstay: 'ask' };
+  deck = [];
+  render();
+}
+
+function runWeek() {
+  if (g.over) return;
+  deck = []; // unanswered requests have booked elsewhere
+  const fresh = [];
+  for (let i = 0; i < 7 && !g.over; i++) M.stepDay(g, req => {
+    if (mode[req.type] === 'always') return true;
+    if (mode[req.type] === 'ask') fresh.push(req);
+    return false;
+  });
+  deck = fresh.filter(r => r.arrive > g.day).slice(-6);
+  report();
+  render();
+}
+
+function report() {
+  const w = g.lastWeek, l = g.log[g.log.length - 1];
+  if (!w) return;
+  const sc = w.stays.filter(s => s.score).map(s => s.score);
+  const st = w.probText.map(k => `<p class="story">${ico(k, 20)} ${STORY[k][Math.floor(Math.random() * STORY[k].length)]}</p>`).join('');
+  let end = '';
+  if (g.over === 'harmony') end = '<p class="story"><b>Your family has had enough.</b> The B&amp;B closes. Harmony reached zero.</p>';
+  if (g.over === 'broke') end = '<p class="story"><b>The bank calls.</b> You are more than €5,000 overdrawn.</p>';
+  if (g.over === 'year') end = '<p class="story"><b>That was your year.</b> See your medals on the Year tab.</p>';
+  if (g.burnout === T.burnoutWeeks) end += '<p class="story"><b>Burnout.</b> You close for two weeks to recover.</p>';
+  $('sheetIn').innerHTML = `<h2>Week ${l.week} done</h2>
+    <table class="ledger"><tr><td>Income after platform fees</td><td>${eur(l.revenue)}</td></tr><tr><td>Running costs</td><td>${eur(-l.costs)}</td></tr>
+    <tr><td><b>Net this week</b></td><td><b>${eur(l.revenue - l.costs)}</b></td></tr>
+    <tr><td>Nights sold · check-ins</td><td>${l.nights} · ${l.checkins}</td></tr>
+    <tr><td>Guest scores this week</td><td>${sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) + ' ★' : 'none'}</td></tr></table>
+    ${st || '<p class="note">No problems this week.</p>'}${end}
+    ${deck.length ? `<p class="note">${deck.length} new booking request${deck.length > 1 ? 's' : ''} waiting.</p>` : ''}
+    <button class="go" id="ok">${deck.length && !g.over ? 'See requests' : 'Continue'}</button>`;
+  $('sheet').classList.add('on');
+  $('ok').onclick = () => { $('sheet').classList.remove('on'); if (deck.length && !g.over) show('guests'); };
+}
+
+function meter(label, val, pct, sub, cls = '') {
+  return `<div class="m ${cls}"><small><span>${label}</span><span>${sub}</span></small><b>${val}</b><div class="bar"><i style="width:${Math.max(2, Math.min(100, pct))}%"></i></div></div>`;
+}
+function renderHud() {
+  const l = g.log[g.log.length - 1], d = l ? l.revenue - l.costs : 0;
+  $('hud').innerHTML = meter('Money', eur(g.cash), 50 + g.cash / 400, l ? (d >= 0 ? '+' : '−') + Math.abs(Math.round(d)) : '')
+    + meter('Stars', g.reviews < 3 ? 'New' : g.stars.toFixed(1), (g.stars - 1) * 25, g.reviews + ' rev')
+    + meter('Stress', Math.round(g.stress), g.stress, '', g.stress > 80 ? 'alarm' : g.stress > 60 ? 'warn' : '')
+    + meter('Harmony', Math.round(g.harmony), g.harmony, '', g.harmony < 25 ? 'alarm' : g.harmony < 45 ? 'warn' : '');
+}
+
+function house() {
+  const d = g.day, occ = g.rooms.map(r => r[d] || r[d - 1] || null);
+  const wl = (x, y, s) => {
+    const on = !!s, c = s ? COL[s.type] : '';
+    return `<rect x="${x}" y="${y}" width="34" height="40" rx="3" style="fill:${on ? '#ffd66b' : 'var(--win)'}" stroke="#fff" stroke-width="3"/>`
+      + (on ? `<circle cx="${x + 17}" cy="${y + 18}" r="6" fill="${c}"/><rect x="${x + 9}" y="${y + 25}" width="16" height="15" rx="6" fill="${c}"/>` : '')
+      + `<path d="M${x} ${y + 20}h34M${x + 17} ${y}v40" stroke="#fff" stroke-width="2"/>`;
+  };
+  const fam = (x, y, lit) => `<rect x="${x}" y="${y}" width="34" height="40" rx="3" style="fill:${lit ? '#ffe9a8' : 'var(--win)'}" stroke="#fff" stroke-width="3"/><path d="M${x} ${y + 20}h34M${x + 17} ${y}v40" stroke="#fff" stroke-width="2"/>`;
+  const angry = g.lastWeek && g.lastWeek.problems > 0;
+  const nb = (x, col, flip) => `<g transform="translate(${x} 0)${flip ? ' scale(-1 1)' : ''}"><path d="M0 230V95h12V80h12V65h28v15h12v15h12v135z" style="fill:${col}"/>
+    <rect x="22" y="110" width="22" height="30" rx="2" style="fill:${angry ? '#ff9b7a' : 'var(--win)'}"/><rect x="22" y="160" width="22" height="30" rx="2" style="fill:var(--win)"/></g>`;
+  const hRoof = 'M0 70h14V56h14V42h14V28h76v14h14v14h14v14h14';
+  const kidsLit = g.nRooms < 2;
+  $('scene').innerHTML = `<svg viewBox="0 0 360 240" role="img" aria-label="Your house. Lit windows with figures are guests.">
+    <circle cx="300" cy="40" r="18" style="fill:light-dark(#fff3c4,#f4f1d8)"/>
+    ${nb(-14, 'light-dark(#8a9bb8,#24345a)')}${nb(374, 'light-dark(#8a9bb8,#24345a)', true)}
+    <g transform="translate(90 0)">
+      <path d="${hRoof}V232H0z" style="fill:var(--blue)"/>
+      <path d="${hRoof}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="0" y="228" width="180" height="12" style="fill:light-dark(#98a8c2,#1a2747)"/>
+      ${wl(73, 40, occ[0])}
+      ${g.nRooms > 1 ? wl(24, 100, occ[1]) : fam(24, 100, kidsLit)}${fam(122, 100, false)}
+      ${fam(24, 168, true)}<rect x="122" y="168" width="34" height="60" rx="16" style="fill:var(--tulip)" stroke="#fff" stroke-width="3"/>
+      <circle cx="148" cy="200" r="2.5" fill="#fff"/>
+      <rect x="62" y="186" width="56" height="20" rx="4" fill="#fff"/><text x="90" y="200" text-anchor="middle" font-family="Fredoka" font-size="12" style="fill:var(--blue)">B&amp;B</text>
+    </g>
+    <text x="12" y="232" font-size="11" style="fill:var(--ink)" font-family="Nunito" font-weight="700">${g.burnout ? 'Closed: you are recovering' : ''}</text>
+  </svg>`;
+}
+
+function renderHome() {
+  const wk = Math.floor(g.day / 7) + 1;
+  $('wk').textContent = g.over ? 'Year over' : 'Week ' + wk + ' of ' + T.weeks;
+  $('date').textContent = dateOf(g.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  house();
+  let h = `<div class="row"><span></span>${[0, 1, 2, 3, 4, 5, 6].map(i => `<span class="h">${DAYS[(g.day + i) % 7]}</span>`).join('')}</div>`;
+  g.rooms.forEach((r, ri) => {
+    h += `<div class="row"><span>Room ${ri + 1}</span>` + [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const n = g.day + i, s = r[n];
+      if (s) return `<span class="c" style="background:${COL[s.type]}" title="${M.TYPES[s.type].name}">${s.arrive === n ? '›' : ''}</span>`;
+      return `<span class="c ${g.policy.open[n % 7] ? '' : 'closed'}"></span>`;
+    }).join('') + '</div>';
+  });
+  $('strip').innerHTML = h;
+  $('go').disabled = !!g.over;
+  $('go').textContent = g.over ? 'Year finished' : deck.length ? `Run the week (${deck.length} unanswered)` : 'Run the week';
+  const tips = [];
+  if (g.stress > 70) tips.push('Stress is high: close a few nights or raise your minimum stay.');
+  if (g.harmony < 40) tips.push('Your family and neighbours are running out of patience.');
+  if (g.reviews >= 3 && g.stars < 3.4) tips.push('Low stars scare off couples and business guests. Party groups don\'t care.');
+  $('hint').textContent = tips.join(' ') || 'Set your price and rules, then run the week.';
+}
+
+function renderGuests() {
+  $('qcount').textContent = deck.length ? deck.length + ' waiting' : '';
+  const r = deck[deck.length - 1];
+  if (!r) { $('deck').innerHTML = '<div class="empty">No requests right now.<br>Run another week to get more.</div>'; }
+  else {
+    const ty = M.TYPES[r.type], tot = g.policy.price * r.len;
+    const tags = [];
+    if (r.type === 'party') tags.push('<span class="tag r">High noise risk</span>');
+    if (r.noisy) tags.push('<span class="tag r">Sounds like a lively group</span>');
+    if (r.type === 'longstay') tags.push(`<span class="tag">Lives with you for ${r.len} nights</span>`);
+    if (r.type === 'business' || r.type === 'couples') tags.push('<span class="tag">Reads your reviews closely</span>');
+    $('deck').innerHTML = `<div class="g" id="card" tabindex="0"><div class="stamp" id="stamp"></div>
+      <div class="top">${ico(r.type, 56)}<div><h3>${ty.name}</h3><div class="sub">wants to book</div></div></div>
+      <dl><dt>Arrive</dt><dd>${fmtD(r.arrive)}</dd><dt>Nights</dt><dd>${r.len}</dd><dt>Pays</dt><dd>${eur(g.policy.price)} a night, ${eur(tot)} in all</dd>
+      <dt>You keep</dt><dd>${eur(tot * (1 - T.commission))} after platform fee</dd></dl>${tags.join('')}</div>`;
+    drag($('card'));
+  }
+  $('rules').innerHTML = K.map(k => `<div class="rule">${ico(k)}<span>${M.TYPES[k].name}</span><div class="seg">${['always', 'ask', 'never'].map(m =>
+    `<button data-k="${k}" data-m="${m}" class="${mode[k] === m ? 'on' : ''}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div></div>`).join('');
+}
+function answer(yes) {
+  const r = deck.pop(); if (!r) return;
+  if (yes) {
+    const ri = r.arrive > g.day ? M.feasible(g, r) : -1;
+    if (ri >= 0) M.book(g, r, ri); else toast('Too late: those nights are taken, or the price changed.');
+  }
+  render();
+}
+function toast(t) { $('qcount').textContent = t; }
+function drag(el) {
+  let x0 = null, dx = 0;
+  el.onpointerdown = e => { x0 = e.clientX; el.classList.add('drag'); el.setPointerCapture(e.pointerId); };
+  el.onpointermove = e => { if (x0 === null) return; dx = e.clientX - x0; el.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`;
+    const s = $('stamp'); s.style.opacity = Math.min(1, Math.abs(dx) / 90); s.textContent = dx > 0 ? 'ACCEPT' : 'DECLINE'; s.style.color = dx > 0 ? 'var(--good)' : 'var(--bad)'; };
+  el.onpointerup = () => { el.classList.remove('drag'); if (Math.abs(dx) > 90) answer(dx > 0); else { el.style.transform = ''; $('stamp').style.opacity = 0; } x0 = null; dx = 0; };
+  el.onkeydown = e => { if (e.key === 'ArrowRight') answer(true); if (e.key === 'ArrowLeft') answer(false); };
+}
+
+function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
+function renderSetup() {
+  const p = g.policy;
+  $('price').value = p.price; $('pv').textContent = eur(p.price);
+  $('demand').innerHTML = K.map(k => {
+    const f = M.fairPrice(M.TYPES[k], g.tier, g.stars), share = 0.5 * (1 - erf(Math.log(p.price / f) / (0.22 * Math.SQRT2)));
+    const off = mode[k] === 'never' || M.TYPES[k].len.every(([l]) => l < p.minStay);
+    return `<div class="dem">${ico(k)}<span>${M.TYPES[k].name}</span><span class="t"><i style="width:${off ? 0 : share * 100}%;background:${COL[k]}"></i></span><span>${off ? 'off' : Math.round(share * 100) + '%'}</span></div>`;
+  }).join('');
+  $('minstay').innerHTML = [1, 2, 3, 7].map(n => `<button data-min="${n}" class="${p.minStay === n ? 'on' : ''}">${n === 7 ? '7+ nights' : n + (n > 1 ? ' nights' : ' night')}</button>`).join('');
+  $('days').innerHTML = DAYS.map((d, i) => `<button data-day="${i}" class="${p.open[i] ? 'on' : ''}" aria-pressed="${p.open[i]}" aria-label="${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]} night">${d}</button>`).join('');
+  $('tiers').innerHTML = T.tierName.map((n, i) => {
+    const cost = (T.upgradeCost[i] - T.upgradeCost[g.tier]) * g.nRooms;
+    const lbl = i === g.tier ? 'Current' : i < g.tier ? 'Done' : 'Upgrade ' + eur(cost);
+    return `<button class="tier ${i === g.tier ? 'on' : ''}" data-tier="${i}" ${i <= g.tier || g.cash < cost ? 'disabled' : ''}><b>${n}</b>${eur(T.costNight[i])} a night to run<br>${lbl}</button>`;
+  }).join('');
+  $('nrooms').textContent = g.nRooms;
+  $('room2').disabled = g.nRooms > 1 || g.cash < T.secondRoomCost + T.upgradeCost[g.tier];
+}
+
+function spark(label, arr, fmt, lo, hi, col) {
+  const n = arr.length, W = 200, H = 36;
+  const pts = arr.map((v, i) => `${(n < 2 ? 0 : i / (n - 1) * W).toFixed(1)},${(H - 3 - (v - lo) / (hi - lo || 1) * (H - 6)).toFixed(1)}`).join(' ');
+  return `<div class="spark"><span>${label}</span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><b>${n ? fmt(arr[n - 1]) : '–'}</b></div>`;
+}
+function medals() {
+  const L = g.log, profit = g.cash - T.startCash, avgH = L.length ? L.reduce((a, l) => a + l.harmony, 0) / L.length : g.harmony;
+  const lvl = (v, b, s, gd) => v >= gd ? 'gold' : v >= s ? 'silver' : v >= b ? 'bronze' : '';
+  return [['Money', eur(profit) + ' profit', lvl(profit, 4000, 8000, 12000)], ['Stars', g.stars.toFixed(2) + ' ★', lvl(g.stars, 3.4, 3.8, 4.1)], ['Home', Math.round(avgH) + ' avg harmony', lvl(avgH, 55, 70, 85)]]
+    .map(([n, v, c]) => `<div class="medal ${c}"><div class="disc">${c ? c[0].toUpperCase() : '–'}</div><b>${n}</b><br>${v}<br>${c || 'no medal yet'}</div>`).join('');
+}
+function styleName() {
+  const p = g.policy;
+  if (p.minStay >= 7) return g.tier === 2 ? 'Premium long stays' : 'The lodger house';
+  if (g.tier === 2) return 'Boutique';
+  if (!p.open[4] && !p.open[5]) return 'Weekday business';
+  if (mode.party !== 'never' && p.price < 95 && p.minStay === 1) return g.nRooms > 1 ? 'Party machine' : 'Volume';
+  return g.nRooms > 1 ? 'Two-room guesthouse' : 'Mid-market';
+}
+function renderYear() {
+  const L = g.log;
+  $('style').textContent = 'Playing as: ' + styleName();
+  $('sparks').innerHTML = spark('Money', L.map(l => l.cash), eur, Math.min(0, ...L.map(l => l.cash)), Math.max(1, ...L.map(l => l.cash)), 'var(--blue)')
+    + spark('Stars', L.map(l => l.stars), v => v.toFixed(1), 1, 5, '#e0a91b') + spark('Stress', L.map(l => l.stress), Math.round, 0, 100, 'var(--bad)')
+    + spark('Harmony', L.map(l => l.harmony), Math.round, 0, 100, 'var(--good)');
+  $('medals').innerHTML = medals();
+}
+
+const TABS = [['home', 'House', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'], ['guests', 'Requests', '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 9h8M8 13h5" stroke="var(--card)" stroke-width="2"/>'],
+  ['setup', 'Your B&B', '<path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>'], ['year', 'Year', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>']];
+function show(v) { view = v; render(); $('v-' + v).scrollIntoView ? document.querySelector('main').scrollTo(0, 0) : 0; }
+function render() {
+  renderHud();
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + view));
+  $('tabs').innerHTML = TABS.map(([k, n, svg]) => `<button data-tab="${k}" class="${view === k ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${svg}</svg>${n}${k === 'guests' && deck.length ? `<span class="badge">${deck.length}</span>` : ''}</button>`).join('');
+  if (view === 'home') renderHome(); if (view === 'guests') renderGuests(); if (view === 'setup') renderSetup(); if (view === 'year') renderYear();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const p = g.policy;
+  if (b.dataset.tab) show(b.dataset.tab);
+  else if (b.dataset.k) { mode[b.dataset.k] = b.dataset.m; render(); }
+  else if (b.dataset.min) { p.minStay = +b.dataset.min; render(); }
+  else if (b.dataset.day) { const i = +b.dataset.day; p.open[i] = !p.open[i]; render(); }
+  else if (b.dataset.tier) { M.applyBuild(g, +b.dataset.tier, g.nRooms); render(); }
+});
+$('price').oninput = e => { g.policy.price = +e.target.value; renderSetup(); };
+$('go').onclick = runWeek;
+$('yes').onclick = () => answer(true); $('no').onclick = () => answer(false);
+$('room2').onclick = () => { M.applyBuild(g, g.tier, 2); render(); };
+$('restart').onclick = () => { view = 'home'; start(); };
+start();
+}
+</script>
+</body>
+</html>
